@@ -1,0 +1,109 @@
+# Learning Log
+
+Claude Code appends one section here after every step (see CLAUDE.md, rule 6). Read each section before moving on, and add your own notes in **My notes**.
+
+<!-- Template for each step:
+
+## Step N — <name> (<date>)
+
+**What we built:**
+
+**Why these choices:**
+
+**How the data flows:**
+
+**Interview questions:**
+1. Q: … A: …
+2. Q: … A: …
+3. Q: … A: …
+
+**Bugs and fixes:**
+
+**My notes:**
+
+-->
+
+## Step A0 — Setup (14 Dec 2026)
+
+**What we built:**
+- Copied the course code from `shradha-khapra/ai-resume-ats` (commit `c5b6b6d`) into this folder without its git history, so this is a fresh repo and not a fork: `backend/`, `frontend/`, `requirements.txt`. The copies were checked with `diff` and match the course exactly.
+- Copied the course notebooks from `jupyter notebooks/` into `notebooks/` (the three `.ipynb` files are unchanged). The course README is now `docs/COURSE_README.md`. Our `README.md` credits the course and links to its code.
+- Started a git repo on branch `main`. Added the course's ignore rules (`*.csv`, `*.log`, `*.safetensors`, `*.pkl`) to our `.gitignore`.
+- Added `AUTH_REDIRECT_URL` to `.env.example` because `frontend/services/supabase_client.py` reads it. Created an empty `.env` from the template.
+- Created the virtual environment `venv/` (Python 3.13), installed `requirements.txt` and downloaded the spaCy model `en_core_web_md`.
+
+**Why these choices:**
+- **A copy instead of a fork:** the project is ours to rebuild and extend, and a fork would carry the course's history and make the project look like the course's. We credit the course openly in the README instead.
+- **A virtual environment:** keeps this project's package versions apart from other projects on the machine. `venv/` is in `.gitignore`, so only `requirements.txt` is shared.
+- **Keys in `.env`:** keys live only in `.env`, which git ignores. `backend/core/config.py` loads it with `python-dotenv` (`load_dotenv(<project root>/.env)`) and reads each key with `os.getenv`. The frontend reads `.env` first and falls back to `frontend/.streamlit/secrets.toml`.
+- **Data out of git:** `data/raw/` and `models/` are ignored because they are large, and the dataset belongs to the course.
+
+**How the data flows (config):**
+`.env` → `load_dotenv` in `backend/core/config.py` → module constants (`GROQ_API_KEY`, `SUPABASE_URL`, `SENTENCE_TRANSFORMER_MODEL`…) → imported by the services. The frontend gets the backend URL from `st.secrets["backend"]["url"]` and uses `http://localhost:8000` if that isn't set. It does not read `API_URL` from `.env` yet.
+
+**Interview questions:**
+1. Q: How do you keep API keys out of your repo? A: Keys live in a `.env` file that git ignores. The code reads them through `os.getenv` after `load_dotenv`, and `.env.example` documents the variable names without values. In deployment the platform injects them as environment variables.
+2. Q: Why use a virtual environment? A: It isolates this project's dependencies and versions from other projects on the machine. With `requirements.txt` anyone can rebuild the same environment, and the same file is used later in Docker.
+3. Q: Why is the spaCy model a separate download? A: Models like `en_core_web_md` are large and versioned separately from the library, so they are installed with `python -m spacy download`. That step has to be repeated in every new environment, including the Docker build.
+
+**Bugs and fixes:**
+- The course README refers to `secrets.toml.example` and `.env.example`, but neither file is in the course repo. Our `.env.example` covers the backend. The frontend works without `secrets.toml` because it reads `.env` first.
+- The course `.gitignore` ignores every `*.csv`. That also covers `data/processed/*.csv` from Step A2, so decide in A2 whether to commit the splits (`git add -f`) or keep them local.
+- **Still open — WeasyPrint on Windows:** `pip` installed it, but importing it fails with "could not import some external libraries" because Pango/GTK are not on the machine. `backend/services/pdf_export.py` only catches `ImportError`, so this error may stop the backend from starting. See the [WeasyPrint install docs](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) for Windows.
+- **Still open — python-magic on Windows:** `import magic` hung instead of failing, most likely because the `libmagic` DLL is missing. `backend/services/resume_parser.py` imports it at the top of the file, so this blocks the backend too.
+- **Resolved 16 Dec:** the backend now starts. The log shows both spaCy `en_core_web_md` and `all-MiniLM-L6-v2` loaded and "API is ready". PDF export still needs checking in A4.
+
+**My notes:**
+
+## Step A1 — Run it and map the architecture (16 Dec 2026)
+
+**What we built:**
+- `docs/ARCHITECTURE.md`: a component diagram, the full request flow for `POST /api/v1/analyze-resume`, one line per service file, the `analyses` table, and the exact ATS score formula. No code was changed.
+
+**Why these choices:**
+- Mapping before changing: in Phase B we change the scorer and the model, so we need to know the baseline exactly and be able to say what we improved.
+- Two models are loaded once in FastAPI's `lifespan` and stored on `app.state`. Loading MiniLM takes about 20 s, so doing it per request would be far too slow.
+- The LLM (Groq Llama 3.3 70B, temperature 0) is used only for **parsing text to JSON**. Scoring is deterministic rules, so the same resume gets the same score, and the score can be explained.
+
+**How the data flows:**
+Streamlit → (Bearer JWT) → FastAPI → verify JWT → parse PDF/DOCX → Groq parses resume (and JD) to JSON → skill validation (substring, else cosine ≥ 0.6) → JD matcher (fuzzy keywords + cosine) → 5 sub-scores → weighted score + bonuses/penalties → feedback → save to Supabase → response.
+
+**The score formula (say it out loud):**
+Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15, ATS compatibility /15. Each becomes a percentage. Keywords and skill validation are blended 60/40 into one "skills" part worth 40%. Content is 30%, formatting 15% and ATS compatibility 15%. Then add +2 or +1 for skill validation ≥ 90% or ≥ 80%, and +1 for no grammar errors. Subtract 15, 10 or 5 if more than 70%, 50% or 30% of the JD keywords are missing. Clip to 0–100.
+
+**Interview questions:**
+1. Q: Why use an LLM for parsing but rules for scoring? A: Resumes have no fixed layout, so an LLM is good at turning messy text into structured JSON. Scoring should be repeatable and explainable, so it uses fixed rules on that JSON. Temperature 0 makes the parsing as stable as possible.
+2. Q: How do you check that a listed skill is real? A: Skill validation looks for the skill in a project or experience description, first as a substring, then by embedding similarity of at least 0.6 with MiniLM. Validated ÷ total × 15 is the sub-score.
+3. Q: What's wrong with the baseline scorer? A: The grammar and location checks are stubs that always pass (free points). Keyword overlap is counted twice, semantic similarity doesn't count at all, and nobody measured the score against labelled data. That's what my evaluation and fine-tuning steps fix.
+
+**Bugs and fixes:**
+- **Fixed:** the first analysis returned `500: invalid syntax (feedback_engine.py, line 1)`. The course file starts with a stray note, `so yeah#what is specifically wrong in my resume?`, which is not valid Python. I turned it into a comment. Lesson: imports inside a route function only fail when that route runs, so the server starts fine and the bug shows up on the first request.
+- **Fixed:** Groq returned `404 model_not_found` for `llama-3.3-70b-versatile`. The free Groq plan for this account only allows models like `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` (checked in Groq console > Settings > Limits). `groq_parser.py` now reads `GROQ_MODEL` from `.env` with `openai/gpt-oss-120b` as the default, and sends `reasoning_effort: low` for gpt-oss models so the reasoning doesn't use up the 4,096-token output budget. Lesson: never hardcode a model ID. Providers retire or gate models. Watch the free-tier limits (10 requests/min, 100/day for gpt-oss-120b) during evaluation.
+- Supabase sign-up: the confirmation email link pointed to `localhost:3000` (the default Site URL) and expired. For local testing, Confirm email is now off and the Site URL is `http://localhost:8501`. Turn Confirm email back on before deploying (B7).
+- Found, not fixed yet (planned for B1): `SPACY_MODEL_SECONDARY` has a stray quote, `SCORE_WEIGHTS` in config is unused, and `recommendation_engine.py` is never called.
+
+**My notes:**
+
+
+## Step A2 — Data cleaning and EDA (16 Dec 2026)
+
+**What we built:**
+- `scripts/prepare_data.py`: one reproducible script (seed 42) that cleans the data, makes the splits and writes `evals/cleaning_log.json`.
+- `data/processed/cleaned_pairs.csv` (277 rows) and `train.csv` / `val.csv` / `test.csv` (193 / 42 / 42).
+- `evals/DATA_REPORT.md`: every cleaning step with row counts and the reason.
+
+**Why these choices:**
+- A script instead of notebook cells, so anyone can rebuild the exact same splits with one command.
+- Out-of-range scores are **dropped, not clipped**. Clipping invents targets nobody labelled.
+- Stratified 70/15/15 so every split has the same mix of low/medium/high. The test set is touched once, at the end.
+
+**Interview questions:**
+1. Q: How did you handle label noise? A: Three pairs were labelled high but scored 0.06–0.21, inside the low band. We train on both score and label, so a row where they disagree is wrong for one of them whichever we trust. I couldn't tell which was wrong, and it was 1% of the data, so I dropped them instead of guessing. I wrote the reason in the data report.
+2. Q: What did you find that wasn't in the brief? A: A placeholder "resume", "Experienced professional seeking new role.", repeated 3 times with conflicting labels. I also found that after cleaning the labels are exact score bands (low ≤0.35, medium 0.40–0.70, high ≥0.75), so the labels were made by thresholding the score. I use those thresholds to turn predicted scores into labels.
+3. Q: How do you know your test results aren't inflated? A: I removed duplicates before splitting and checked that no resume text appears in two splits. I also say openly that these texts are around 500 characters while real resumes are around 3,000, so real-world performance will be lower.
+
+**Bugs and fixes:**
+- None. Note: removing exact duplicates first means the "6 duplicated pairs" in the brief become 3 extra rows to remove (each pair = 2 rows, keep 1).
+
+**My notes:**
+

@@ -1,0 +1,21 @@
+.env
+frontend/.streamlit/secrets.toml
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+models/
+evals/.cache/
+data/raw/
+.DS_Store
+
+# From the course .gitignore
+*.csv
+*.log
+*.safetensors
+*.pkl
+
+# Keep the small cleaned dataset and fixed splits in git (Step A2)
+!data/processed/*.csv

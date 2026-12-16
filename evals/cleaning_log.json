@@ -1,0 +1,128 @@
+{
+  "steps": [
+    {
+      "step": "raw data",
+      "rows": 300,
+      "removed": 0,
+      "why": "course dataset as downloaded"
+    },
+    {
+      "step": "normalise label case",
+      "rows": 300,
+      "removed": 0,
+      "why": "45 labels like 'High'/'MEDIUM' lower-cased; same 3 classes"
+    },
+    {
+      "step": "drop missing resume or JD text",
+      "rows": 293,
+      "removed": 7,
+      "why": "nothing to embed or score"
+    },
+    {
+      "step": "drop exact duplicate rows",
+      "rows": 290,
+      "removed": 3,
+      "why": "copies would be counted twice and could leak across splits"
+    },
+    {
+      "step": "drop repeated resume\u2013JD pairs",
+      "rows": 287,
+      "removed": 3,
+      "why": "same pair, slightly different score (e.g. 0.67 vs 0.69); labels agree, keep first"
+    },
+    {
+      "step": "drop scores outside 0\u20131",
+      "rows": 283,
+      "removed": 4,
+      "why": "-0.39, -0.12, 1.08, 1.32: corrupt targets; clipping would invent values (1.32 -> a perfect 1.0)"
+    },
+    {
+      "step": "drop label/score contradictions",
+      "rows": 280,
+      "removed": 3,
+      "why": "labelled high but scored 0.06-0.21 (the low band is 0.06-0.35); can't tell which is wrong, and we train on both, so drop instead of guessing"
+    },
+    {
+      "step": "drop placeholder resumes",
+      "rows": 277,
+      "removed": 3,
+      "why": "'Experienced professional seeking new role.' (42 chars) appears with labels medium AND high"
+    }
+  ],
+  "final_rows": 277,
+  "label_counts": {
+    "medium": 110,
+    "high": 90,
+    "low": 77
+  },
+  "score_by_label": {
+    "high": {
+      "min": 0.75,
+      "mean": 0.851,
+      "max": 0.94
+    },
+    "low": {
+      "min": 0.06,
+      "mean": 0.198,
+      "max": 0.35
+    },
+    "medium": {
+      "min": 0.4,
+      "mean": 0.55,
+      "max": 0.7
+    }
+  },
+  "splits": {
+    "train": {
+      "rows": 193,
+      "labels": {
+        "medium": 76,
+        "high": 63,
+        "low": 54
+      }
+    },
+    "val": {
+      "rows": 42,
+      "labels": {
+        "medium": 17,
+        "high": 13,
+        "low": 12
+      }
+    },
+    "test": {
+      "rows": 42,
+      "labels": {
+        "medium": 17,
+        "high": 14,
+        "low": 11
+      }
+    }
+  },
+  "resume_overlap_between_splits": {
+    "train&val": 0,
+    "train&test": 0,
+    "val&test": 0
+  },
+  "text_length_chars": {
+    "resume": {
+      "count": 277.0,
+      "mean": 527.0,
+      "std": 28.0,
+      "min": 458.0,
+      "25%": 507.0,
+      "50%": 526.0,
+      "75%": 548.0,
+      "max": 595.0
+    },
+    "job_description": {
+      "count": 277.0,
+      "mean": 500.0,
+      "std": 28.0,
+      "min": 427.0,
+      "25%": 480.0,
+      "50%": 497.0,
+      "75%": 521.0,
+      "max": 567.0
+    }
+  }
+}

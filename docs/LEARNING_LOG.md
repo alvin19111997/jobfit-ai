@@ -157,3 +157,21 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+## Step A4 — Finish the course features and fix what's broken (17 Dec 2026)
+
+**What we fixed:**
+1. **PDF export (500 → works).** WeasyPrint needs Pango/GTK, which Windows doesn't have. Installed it with MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-pango`) and set `WEASYPRINT_DLL_DIRECTORIES=C:\msys64\ucrt64\bin` in `.env`. The code now catches `OSError` as well as `ImportError`, logs why PDF is off, and returns a clear **503** instead of a bare 500.
+2. **Skill validation said 2/29 skills were backed, and the 2 were "AR" and "MA".** There were two bugs:
+   - The check used a plain substring test, so "ar" matched inside "Marketing". It now uses whole-term matching (`_mentions`), so "SQL" no longer matches "MySQL" and "Git" no longer matches "GitHub", while "C++" and "scikit-learn" still work.
+   - It ignored each project's `technologies` list from the LLM parser, which is exactly where Python, SQL and Pandas end up. That list is now included.
+3. **The skills gap suggested "4th floor", "age" and "an equal opportunity employer".** The course took every noun phrase in the JD. It now uses the LLM-parsed `required_skills` + `preferred_skills` (the old method stays only as a fallback).
+4. **"No major strengths detected" every time, and a one-line `.txt` summary.** The backend calculated strengths but `routes.py` never put them in the response. The response now includes `strengths`, `critical_issues` and `suggestions`, and the `.txt` summary shows the score breakdown, job match, missing keywords and the skills that need evidence.
+
+**Interview questions:**
+1. Q: Tell me about a bug you found by using your own product. A: My own report said only 2 of 29 skills were backed by evidence, and they were "AR" and "MA". I traced it to a substring match ("ar" inside "Marketing") plus the validator ignoring the parser's technologies field. I fixed both and tested edge cases like C++, scikit-learn, MySQL vs SQL, and GitHub vs Git.
+2. Q: Why did the PDF return a bare 500 with nothing in the logs? A: WeasyPrint raises OSError, not ImportError, when its native libraries are missing, so the course's guard missed it and the import inside the route crashed. I caught it, logged the reason at startup, and return a 503 with an actionable message.
+3. Q: How did you clean up the skills gap? A: Noun-phrase extraction can't tell a skill from legal boilerplate. The LLM already extracts required and preferred skills from the JD, so I reused that structured output instead of spaCy noun chunks.
+
+**My notes:**
+

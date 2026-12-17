@@ -48,7 +48,30 @@ def _show_backend_error(exc: Exception) -> None:
 def _summary_text(analysis: dict) -> str:
     """Tiny client-side text summary for the Download button."""
     score = analysis.get("ATS_score", analysis.get("ats_score", 0))
-    lines = [f"ATS Score: {score:.0f}/100", ""]
+    lines = [f"ATS Score: {score:.0f}/100"]
+    if analysis.get("interpretation"):
+        lines.append(analysis["interpretation"])
+    lines.append("")
+    comp = analysis.get("component_scores") or {}
+    if comp:
+        maxes = {"formatting": 20, "keywords": 25, "content": 25, "skill_validation": 15, "ats_compatibility": 15}
+        lines.append("SCORE BREAKDOWN:")
+        lines.extend(f"  - {k.replace('_', ' ').title()}: {v:.0f}/{maxes.get(k, '?')}" for k, v in comp.items())
+        lines.append("")
+    jd = analysis.get("jd_match_analysis") or analysis.get("jd_comparison")
+    if jd:
+        lines.append(f"JOB MATCH: {jd.get('match_percentage', 0):.0f}%  (semantic similarity {jd.get('semantic_similarity', 0):.2f})")
+        if jd.get("missing_keywords"):
+            lines.append("  Missing keywords: " + ", ".join(jd["missing_keywords"]))
+        if jd.get("skills_gap"):
+            lines.append("  Skills gap: " + ", ".join(jd["skills_gap"]))
+        lines.append("")
+    svd = analysis.get("skill_validation_details") or {}
+    if svd.get("total"):
+        lines.append(f"SKILLS BACKED BY EVIDENCE: {svd.get('validated_count', 0)}/{svd.get('total', 0)}")
+        if svd.get("unvalidated"):
+            lines.append("  Need evidence: " + ", ".join(svd["unvalidated"]))
+        lines.append("")
     if analysis.get("strengths"):
         lines.append("STRENGTHS:")
         lines.extend(f"  - {s}" for s in analysis["strengths"])

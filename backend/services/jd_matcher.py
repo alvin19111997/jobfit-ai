@@ -35,19 +35,26 @@ def identify_missing_keywords(
 
 
 def analyze_skills_gap(
-    resume_skills: List[str], jd_text: str, nlp: spacy.Language
+    resume_skills: List[str], jd_text: str, nlp: spacy.Language,
+    jd_skill_list: List[str] = None,
 ) -> List[str]:
-    doc       = nlp(jd_text[:5000])
-    jd_skills = set()
+    # Prefer the skills the LLM parsed out of the JD (required + preferred). The course's fallback
+    # below takes every noun phrase, which returns boilerplate such as "4th floor", "age" and
+    # "an equal opportunity employer".
+    if jd_skill_list:
+        jd_skills = {s.strip().lower() for s in jd_skill_list if s and s.strip()}
+    else:
+        doc       = nlp(jd_text[:5000])
+        jd_skills = set()
 
-    for ent in doc.ents:
-        if ent.label_ in ['PRODUCT', 'ORG', 'LANGUAGE']:
-            jd_skills.add(ent.text.lower())
+        for ent in doc.ents:
+            if ent.label_ in ['PRODUCT', 'ORG', 'LANGUAGE']:
+                jd_skills.add(ent.text.lower())
 
-    for chunk in doc.noun_chunks:
-        ct = chunk.text.lower().strip()
-        if 1 <= len(ct.split()) <= 4:
-            jd_skills.add(ct)
+        for chunk in doc.noun_chunks:
+            ct = chunk.text.lower().strip()
+            if 1 <= len(ct.split()) <= 4:
+                jd_skills.add(ct)
 
     # Normalize resume skills for comparison
     resume_normalized = {normalize_skill(s) for s in resume_skills}
@@ -92,11 +99,12 @@ def compare_resume_with_jd(
     jd_keywords: List[str],
     embedder: SentenceTransformer,
     nlp: spacy.Language,
+    jd_skill_list: List[str] = None,
 ) -> Dict:
     semantic_similarity = calculate_semantic_similarity(resume_text, jd_text, embedder)
     matched_keywords    = identify_matched_keywords(resume_keywords, jd_keywords)
     missing_keywords    = identify_missing_keywords(resume_keywords, jd_keywords)
-    skills_gap          = analyze_skills_gap(resume_skills, jd_text, nlp)
+    skills_gap          = analyze_skills_gap(resume_skills, jd_text, nlp, jd_skill_list)
     match_percentage    = calculate_match_percentage(
         resume_keywords, jd_keywords, semantic_similarity
     )

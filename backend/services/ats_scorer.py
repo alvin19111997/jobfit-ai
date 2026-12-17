@@ -89,10 +89,24 @@ def _calculate_semantic_similarity(skill: str, text: str, embedder: SentenceTran
         log_warning(f"Similarity error for '{skill}': {e}", context='ats_scorer')
         return 0.0
 
+def _mentions(skill: str, text: str) -> bool:
+    """True if `skill` appears in `text` as a whole term (case-insensitive).
+
+    The course used a plain substring test, so short skills matched inside other words:
+    'AR' matched 'Marketing' and 'MA' matched 'Machine'. Requiring that the characters
+    around the match are not letters or digits fixes that and still handles 'C++', 'scikit-learn'.
+    """
+    skill = skill.strip().lower()
+    if not skill:
+        return False
+    pattern = r'(?<![a-z0-9])' + re.escape(skill) + r'(?![a-z0-9])'
+    return re.search(pattern, text.lower()) is not None
+
+
 def _skill_matches(skill: str, text: str, embedder: SentenceTransformer, threshold: float) -> Tuple[bool, float]:
 
-    #fast, o(n) directly check if skill is a substring of the text (case-insensitive)
-    if skill.lower() in text.lower():
+    #fast: the skill is named in the text as a whole term (case-insensitive)
+    if _mentions(skill, text):
         return True, 1.0
     
     #slow, semantic similarity check using sentence embeddings
@@ -132,7 +146,11 @@ def validate_skills_with_projects(
         max_similarity    = 0.0
 
         for project in projects:
-            project_text = f"{project.get('title', '')} {project.get('description', '')}"
+            # Include the parser's `technologies` list: that's where tools like Python/SQL usually land.
+            techs = project.get('technologies') or []
+            if isinstance(techs, str):
+                techs = [techs]
+            project_text = f"{project.get('title', '')} {project.get('description', '')} {' '.join(map(str, techs))}"
             matched, sim = _skill_matches(skill, project_text, embedder, threshold)
             max_similarity = max(max_similarity, sim)
 

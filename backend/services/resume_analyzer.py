@@ -64,6 +64,7 @@ def analyze_full_resume(
             jd_keywords=jd_keywords,
             embedder=matcher or embedder,   # fine-tuned model for resume<->JD
             nlp=nlp,
+            jd_skill_list=parsed_jd.get('required_skills', []) + parsed_jd.get('preferred_skills', []),
         )
 
     from backend.utils.file_utils import (
@@ -176,6 +177,8 @@ def _generate_strengths(
     if scores.get('formatting_score', 0) >= 16:
         strengths.append("Well-formatted and ATS-friendly structure")
     if scores.get('content_score', 0) >= 20:
-        strengths.append("Content quality is high with measurable achievements")
+        # The course said "with measurable achievements" here even when the feedback engine reported
+        # "No Quantifiable Achievements Found". A high content score can come from action verbs alone.
+        strengths.append(f"Strong content score ({scores.get('content_score', 0):.0f}/25): clear, action-led bullets")
 
     return strengths

@@ -111,7 +111,16 @@ async def analyze_resume(
         matched_keywords=result.get('matched_keywords', []),
         skills=list(result.get('skills', [])[:20]),
         jd_comparison=jd_comparison_result,
-        interpretation=result.get('interpretation', '')
+        interpretation=result.get('interpretation', ''),
+        # The course computed these but never returned them, so the PDF and .txt summary showed none.
+        strengths=list(result.get('strengths', [])),
+        suggestions=list(result.get('issues_summary', []))[:10],
+        critical_issues=[
+            (fb.get('issue_title') if isinstance(fb, dict) else getattr(fb, 'issue_title', ''))
+            for fb in detailed_fb
+            if str(fb.get('severity_level') if isinstance(fb, dict) else getattr(fb, 'severity_level', '')).lower()
+            in ('critical', 'high')
+        ],
     )
 
 
@@ -184,6 +193,10 @@ async def generate_pdf(
             }
         )
     except Exception as e:
+        from backend.services.pdf_export import PDFUnavailableError
+        if isinstance(e, PDFUnavailableError):
+            logger.warning(str(e))
+            raise HTTPException(status_code=503, detail=str(e))
         logger.error(f'Failed to generate PDF: {e}')
         raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {e}")
     
@@ -216,5 +229,9 @@ async def generate_history_pdf(
             }
         )
     except Exception as e:
+        from backend.services.pdf_export import PDFUnavailableError
+        if isinstance(e, PDFUnavailableError):
+            logger.warning(str(e))
+            raise HTTPException(status_code=503, detail=str(e))
         logger.error(f'Failed to generate PDF for history: {e}')
         raise HTTPException(status_code=500, detail=f"Failed to generate PDF: {e}")

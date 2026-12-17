@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-17",
+  "device": "Tesla T4",
+  "splits": {
+    "train": 193,
+    "val": 42,
+    "test": 42
+  },
+  "fine_tune": {
+    "base": "sentence-transformers/all-mpnet-base-v2",
+    "loss": "CosineSimilarityLoss",
+    "epochs_max": 6,
+    "batch": 16,
+    "lr": 2e-05,
+    "best_checkpoint": "/kaggle/working/checkpoints/checkpoint-78",
+    "train_minutes": 0.5,
+    "val_spearman_by_epoch": [
+      0.8467,
+      0.8283,
+      0.8398,
+      0.8552,
+      0.8658,
+      0.8669
+    ]
+  },
+  "label_bands": {
+    "low_max": 0.375,
+    "high_min": 0.725
+  },
+  "results": [
+    {
+      "model": "all-MiniLM-L6-v2",
+      "MAE": 0.18749699386299934,
+      "RMSE": 0.2320654183408994,
+      "Spearman": 0.5935385314799275,
+      "Pearson": 0.5904792975379476,
+      "label_accuracy": 0.5,
+      "macro_F1": 0.5055555555555555,
+      "ms_per_pair": 2.47,
+      "calibration": {
+        "a": 1.6127411395104647,
+        "b": -0.27117306505389493
+      },
+      "raw_cos_range_test": [
+        0.2526918053627014,
+        0.7141333818435669
+      ]
+    },
+    {
+      "model": "all-mpnet-base-v2",
+      "MAE": 0.17881762358659856,
+      "RMSE": 0.21547138015094316,
+      "Spearman": 0.6101585832424443,
+      "Pearson": 0.6613289682234976,
+      "label_accuracy": 0.5952380952380952,
+      "macro_F1": 0.5881673881673882,
+      "ms_per_pair": 13.41,
+      "calibration": {
+        "a": 2.2360997476622497,
+        "b": -0.7627039581353935
+      },
+      "raw_cos_range_test": [
+        0.42543038725852966,
+        0.7679439187049866
+      ]
+    },
+    {
+      "model": "jobfit-mpnet (fine-tuned)",
+      "MAE": 0.09274023982713617,
+      "RMSE": 0.11370413754278197,
+      "Spearman": 0.8926183897819974,
+      "Pearson": 0.9230464255105633,
+      "label_accuracy": 0.8809523809523809,
+      "macro_F1": 0.8815937149270483,
+      "ms_per_pair": 4.82,
+      "calibration": {
+        "a": 0.9555895299593988,
+        "b": 0.03680245939726067
+      },
+      "raw_cos_range_test": [
+        0.11755572259426117,
+        0.8969388008117676
+      ]
+    }
+  ]
+}

@@ -107,3 +107,28 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+## Step A3 — Embeddings and fine-tuning (17 Dec 2026)
+
+**What we built:**
+- `notebooks/03_jobfit_finetune.ipynb`: scores 2 base models, fine-tunes mpnet, and evaluates all 3 once on the test split.
+- `evals/results.md` (the table and how it was measured) and `evals/a3_results.json` (raw numbers).
+- A fine-tuned model in `models/jobfit-mpnet/`. It's gitignored because it's about 420 MB.
+
+**Results (test, n=42):** MiniLM Spearman 0.594, accuracy 50%. mpnet base 0.610, 59.5%. **Fine-tuned 0.893, 88.1%, MAE 0.187 → 0.093.**
+
+**Why these choices:**
+- **A bi-encoder with `CosineSimilarityLoss`.** The app already uses cosine similarity of embeddings, so the fine-tuned model drops straight in with no change to the scoring code.
+- **Linear calibration on train for every model.** Raw cosine values aren't on the label scale, and comparing MAE without it would unfairly punish the base models.
+- **The best epoch was chosen on validation**, so the test set was used exactly once.
+
+**Interview questions:**
+1. Q: How much did fine-tuning help, and how do you know it's real? A: Spearman went from 0.59 to 0.89 and label accuracy from 50% to 88% on a held-out test set nobody tuned on. The test set is only 42 pairs, so I quote a range, but the gap is far bigger than the noise.
+2. Q: Why calibrate? A: Cosine similarity from a general model isn't a match score. MiniLM's values only span 0.25–0.71. I fit score ≈ a·cos + b on train for each model so MAE compares like with like. After fine-tuning the fit was almost a = 1, b = 0, so the model had learned the score scale itself.
+3. Q: What went wrong? A: On Kaggle's two GPUs the trainer used DataParallel and froze mid-epoch. Each epoch took about 8 seconds, so a 3-minute stall was clearly a hang. I pinned it to one GPU and it trained in 30 seconds.
+
+**Bugs and fixes:**
+- Training hung at epoch 4.7 with 2 GPUs (DataParallel). Fix: `CUDA_VISIBLE_DEVICES=0`.
+
+**My notes:**
+

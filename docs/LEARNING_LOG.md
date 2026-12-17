@@ -132,3 +132,28 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+## Step B2 — Fine-tuned model in the app + evaluation (17 Dec 2026)
+
+**What we built:**
+- The API loads `models/jobfit-mpnet` at startup as the **JD matcher** (`JD_MATCH_MODEL` in config). It falls back to MiniLM if the model is missing, and `/api/v1/health` shows the active matcher.
+- `evals/run_eval.py` runs the test split through the API's own similarity function and reports quality and latency.
+
+**Result (CPU, app code path):** Spearman 0.594 → **0.893**, label accuracy 50% → **88.1%**, raw MAE 0.211 → **0.098**. Latency is 24 → 154 ms per pair.
+
+**Why these choices:**
+- Evaluate through **the same function the API calls**, not a notebook copy. That proves the shipped code gets the A3 numbers. It did, exactly.
+- Keep MiniLM for skill validation, because its threshold was tuned for that model and the task is different.
+- Fall back instead of crashing, so the app still works on a machine without the 438 MB model.
+
+**Interview questions:**
+1. Q: How did you check that the fine-tuned model works in the product, not just in a notebook? A: I wrote an eval script that imports the API's own matching function and runs the held-out test set through it on CPU. It reproduced the GPU numbers exactly: Spearman 0.893, 88% label accuracy.
+2. Q: What did it cost? A: Latency went from 24 to about 154 ms per pair on CPU, and RAM grew by about 440 MB. The latency is negligible next to the LLM calls in the same request. The RAM matters for cheap hosting, so I'd quantise or fine-tune the small MiniLM model the same way for deployment.
+3. Q: Why not use the fine-tuned model everywhere? A: The skill-validation step compares a single skill with a project description, using a 0.6 threshold tuned for MiniLM. My model was trained on resume–JD pairs. Swapping it in without re-tuning that threshold could silently change scores, so I scoped the change to where I had evidence.
+
+**Bugs and fixes:**
+- `ModuleNotFoundError: sentence_transformers` came from running without the venv active. Always check for `(venv)` in the prompt.
+- Fixed the stray quote in `SPACY_MODEL_SECONDARY`, which was on the B1 list.
+
+**My notes:**
+

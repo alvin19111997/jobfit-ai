@@ -9,7 +9,7 @@ from backend.core.config import(
     APP_TITLE, 
     APP_VERSION, 
     SPACY_MODEL_PRIMARY, 
-    SPACY_MODEL_SECONDARY, SENTENCE_TRANSFORMER_MODEL
+    SPACY_MODEL_SECONDARY, SENTENCE_TRANSFORMER_MODEL, JD_MATCH_MODEL
 )
 from backend.api.routes import router
 
@@ -33,6 +33,16 @@ async def lifespan(app:FastAPI):
     from sentence_transformers import SentenceTransformer
     app.state.embedder = SentenceTransformer(SENTENCE_TRANSFORMER_MODEL)
     logger.info(f'Loaded {SENTENCE_TRANSFORMER_MODEL}')
+
+    logger.info(f'Loading JD matcher: {JD_MATCH_MODEL}')
+    try:
+        app.state.matcher = SentenceTransformer(JD_MATCH_MODEL)
+        app.state.matcher_name = JD_MATCH_MODEL
+        logger.info('Loaded fine-tuned JD matcher')
+    except Exception as exc:
+        logger.warning(f'Could not load JD matcher ({exc}); falling back to {SENTENCE_TRANSFORMER_MODEL}')
+        app.state.matcher = app.state.embedder
+        app.state.matcher_name = SENTENCE_TRANSFORMER_MODEL
 
     logger.info('All models loaded. API is ready to serve requests.')
 

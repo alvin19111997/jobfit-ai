@@ -13,6 +13,7 @@ def analyze_full_resume(
     nlp: spacy.Language,
     embedder: SentenceTransformer,
     job_description: Optional[str] = None,
+    matcher: Optional[SentenceTransformer] = None,
 ) -> Dict:
     import logging
     logger = logging.getLogger('ats_resume_scorer')
@@ -61,7 +62,7 @@ def analyze_full_resume(
             resume_skills=skills,
             jd_text=job_description.strip(),
             jd_keywords=jd_keywords,
-            embedder=embedder,
+            embedder=matcher or embedder,   # fine-tuned model for resume<->JD
             nlp=nlp,
         )
 

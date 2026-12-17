@@ -34,8 +34,15 @@ SUPPORTED_MIME_TYPES = {
 SUPPORTED_EXTENSIONS = {'.pdf', '.doc', '.docx'}
 
 SPACY_MODEL_PRIMARY="en_core_web_md" #better accuracy
-SPACY_MODEL_SECONDARY='"en_core_web_sm' 
+SPACY_MODEL_SECONDARY='en_core_web_sm'
 SENTENCE_TRANSFORMER_MODEL = os.getenv("SENTENCE_TRANSFORMER_MODEL", "all-MiniLM-L6-v2")
+
+# Resume <-> JD matching uses our fine-tuned model (Step A3: test Spearman 0.893 vs 0.594 for MiniLM).
+# A relative path is resolved from the project root. If it can't be loaded, main.py falls back to
+# SENTENCE_TRANSFORMER_MODEL. Skill validation keeps MiniLM: its 0.6 threshold was tuned for MiniLM.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_jd_model = os.getenv("JD_MATCH_MODEL") or "models/jobfit-mpnet"
+JD_MATCH_MODEL = str(PROJECT_ROOT / _jd_model) if (PROJECT_ROOT / _jd_model).exists() else _jd_model
 
 # Score component weights — this is business logic treated as config
 SCORE_WEIGHTS = {

@@ -32,6 +32,7 @@ async def analyze_resume(
 
     nlp      = request.app.state.nlp
     embedder = request.app.state.embedder
+    matcher  = getattr(request.app.state, 'matcher', embedder)
 
 
     try:
@@ -62,6 +63,7 @@ async def analyze_resume(
             resume_text=resume_text,
             nlp=nlp,
             embedder=embedder,
+            matcher=matcher,
             job_description=job_description
         )
     except Exception as exc:
@@ -128,6 +130,7 @@ async def health_check(request: Request):
         'status':          'healthy',
         'nlp_loaded':      request.app.state.nlp is not None,
         'embedder_loaded': request.app.state.embedder is not None,
+        'jd_matcher':      getattr(request.app.state, 'matcher_name', None),
     }
 
 @router.get('/history')

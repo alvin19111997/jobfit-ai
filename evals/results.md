@@ -29,5 +29,25 @@ Run: Kaggle, Tesla T4, 17 Dec 2026. Notebook: `notebooks/03_jobfit_finetune.ipyn
 3. **Validation was still rising at epoch 6.** More epochs might help a little, but with 193 training pairs the risk of overfitting grows. I kept 6.
 4. **The latency column in `a3_results_table.md` isn't reliable.** It's a single warm-up-sensitive timing, and both mpnet models share the same architecture. Proper latency is measured in B2.
 
+## B2: the fine-tuned model inside the app
+
+`evals/run_eval.py` scores the same 42 test pairs through **the API's own function**
+(`backend.services.jd_matcher.calculate_semantic_similarity`) on a laptop CPU, 17 Dec 2026.
+
+| Model (app code path, test n=42, CPU) | Spearman ↑ | MAE raw ↓ | MAE calibrated ↓ | Label acc ↑ | p50 ms/pair | p95 ms/pair |
+|---|---|---|---|---|---|---|
+| all-MiniLM-L6-v2 (before) | 0.594 | 0.211 | 0.187 | 50.0% | 24 | 26 |
+| **jobfit-mpnet (after)** | **0.893** | **0.098** | **0.093** | **88.1%** | 154 | 165 |
+
+**What this shows**
+- **The result is reproducible.** The CPU numbers through the app code match the Kaggle GPU numbers from A3 exactly (0.893, 88.1%, 0.093), so the model behaves the same in production code.
+- **No calibration is needed in the app.** The raw cosine from the fine-tuned model is already on the score scale (raw MAE 0.098 vs 0.211 for MiniLM). The app shows raw similarity, so this is the improvement users actually see.
+- **The cost is latency:** about 154 ms per resume–JD pair on CPU, against 24 ms. That's 6× slower, but it's small next to the two Groq LLM calls in the same request, which take seconds. It's a trade worth making for this endpoint.
+- **The memory cost** is a 438 MB model loaded next to MiniLM. That matters for free-tier hosting, which often has about 512 MB of RAM, so it's revisited in B7. Options there: quantise, or fine-tune MiniLM the same way.
+
+**Design choice:** only the resume ↔ JD similarity uses the fine-tuned model. Skill validation (a skill vs a project description) stays on MiniLM. Its 0.6 threshold was tuned for MiniLM, and the fine-tuned model was trained on whole resume–JD pairs, not short skill phrases. If the fine-tuned model can't load, the API falls back to MiniLM and `/api/v1/health` reports which matcher is active.
+
+**Limitation:** mpnet reads at most 384 tokens (about 1,500–2,000 characters). The test texts are about 500 characters, but real resumes are often 3,000+, so the end of a long resume is cut off. Chunking the resume and averaging the chunks is a possible follow-up.
+
 ## Bugs on the way
 - **Training froze at epoch 4.7 when run on 2 GPUs.** Kaggle's T4 x2 makes the trainer use `DataParallel`. Fix: `CUDA_VISIBLE_DEVICES=0` at the top of the notebook. On one GPU, all 6 epochs took 30 seconds.

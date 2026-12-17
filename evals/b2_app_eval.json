@@ -1,0 +1,38 @@
+{
+  "date": "2026-12-17 12:43",
+  "cpu": "AMD64 Family 25 Model 33 Stepping 2, AuthenticAMD",
+  "test_pairs": 42,
+  "code_path": "backend.services.jd_matcher.calculate_semantic_similarity",
+  "results": [
+    {
+      "model": "all-MiniLM-L6-v2",
+      "Spearman": 0.5935385314799275,
+      "MAE_raw": 0.21128163593156002,
+      "MAE_calibrated": 0.18749700015815526,
+      "label_accuracy": 0.5,
+      "macro_F1": 0.5055555555555555,
+      "latency_ms_p50": 23.90044999992824,
+      "latency_ms_p95": 26.182915000208595,
+      "calibration": {
+        "a": 1.6127415474750748,
+        "b": -0.2711733021928463
+      },
+      "max_seq_length": 256
+    },
+    {
+      "model": "models/jobfit-mpnet",
+      "Spearman": 0.8926183897819974,
+      "MAE_raw": 0.09813785903510593,
+      "MAE_calibrated": 0.0927306619867038,
+      "label_accuracy": 0.8809523809523809,
+      "macro_F1": 0.8815937149270483,
+      "latency_ms_p50": 153.5149999999703,
+      "latency_ms_p95": 164.58375000011074,
+      "calibration": {
+        "a": 0.955614031310267,
+        "b": 0.036762735310634675
+      },
+      "max_seq_length": 384
+    }
+  ]
+}

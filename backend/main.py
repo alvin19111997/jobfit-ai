@@ -1,4 +1,3 @@
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -16,7 +15,11 @@ from backend.core.config import (
     SPACY_MODEL_SECONDARY,
 )
 
-logger=logging.getLogger('ats_resume_scorer')
+# Importing file_utils attaches the log handlers (backend/logs/ats_scorer.log). It used to happen as a side
+# effect of an import in routes.py that B1's ruff clean-up removed as "unused", which silently stopped all
+# file logging. Set it up explicitly here; tests/test_logging.py guards it.
+from backend.utils.file_utils import logger  # noqa: E402
+
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):

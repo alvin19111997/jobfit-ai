@@ -230,3 +230,38 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+## Step B4 — Grounded tailoring with RAG + claim checking (18 Dec 2026)
+
+**What we built:**
+- `backend/services/tailoring.py`, the whole pipeline:
+  1. **Chunking:** the parsed resume becomes section-aware chunks (summary, each job, each project with its technologies, skills, education, certifications) with stable ids `res_<resume_id>_<n>`. `resume_id` = a hash of user + resume text, so re-running on the same resume replaces its chunks.
+  2. **Embedding + storage:** the fine-tuned `jobfit-mpnet` (768-dim) embeds the chunks and they go into Supabase **pgvector** (`backend/database/migrations/001_resume_chunks.sql`: table, RLS, and the `match_resume_chunks` cosine top-k function). `backend/database/vector_store.py` has a Supabase store and an in-memory store with the same interface. If Supabase fails (e.g. the migration hasn't been run), it falls back to memory and says so.
+  3. **Targets:** the JD's must-have skills plus nice-to-haves missing from the resume. Missing must-haves come first, max 8.
+  4. **Retrieval:** top-3 chunks per target ("Experience with <skill>").
+  5. **Draft:** ONE LLM call writes 4–6 bullets **each citing chunk ids** plus a 150–200-word cover letter, using only the retrieved chunks (wrapped as `<chunk id=…>` data, job inside `<job_posting>`).
+  6. **Claim checker:** rule checks first (no citations, or citing a chunk that wasn't retrieved, means unsupported with no LLM call). Then a SECOND LLM call on `gpt-oss-20b` judges each bullet against **only its cited chunks**. A bullet the checker skips counts as unsupported.
+- `POST /api/v1/tailor` (resume file + job text or link) and a **✍️ Tailor** page: counts, ✅/⚠️ per bullet, citation badges, the evidence behind each bullet, copy buttons, and the cover letter marked "not claim-checked".
+- Parsed resumes and jobs are cached by exact text, so Analyze then Tailor parses once. The claim checker runs on the smaller model because on the free Groq plan each model has its own ~8K tokens/minute budget.
+- 11 new tests (63 total). The key one is an end-to-end run where the mocked LLM invents "Docker and Kubernetes serving 1M requests/day" and an uncited "Certified Kubernetes Administrator": both are flagged, by the LLM checker and by the rule.
+
+**Why these choices:**
+- **Citations by chunk id** make every claim traceable, to the user and to the checker.
+- **Checking each bullet only against its own citations** is stricter than checking against the whole resume: a bullet can't borrow facts from somewhere it didn't cite.
+- **Rules before the LLM:** the cheapest and most reliable checks (no citation, fake citation) never need a model.
+- **A second model as checker:** a model grading its own output tends to agree with itself. A different model, given only the evidence, is a fairer judge. It also spreads the rate limit.
+- **Exact retrieval** (no vector index): one resume has ~10–20 chunks, so a scan is instant. The SQL notes when to add HNSW.
+
+**You do (faithfulness number):** run Tailor on 3–4 real jobs until you have **20 bullets**. For each one, read its evidence and decide yourself whether it's truly supported. Record: how many of 20 are really supported, and how often you agreed with the checker. Put it in the tracker's Results sheet and `evals/results.md`.
+
+**Interview questions:**
+1. Q: How do you stop the LLM from inventing experience? A: Retrieval limits it to real resume chunks, every bullet must cite chunk ids, and a separate checker model verifies each bullet against only its cited text. Missing or fake citations are rejected by rules before any model call. Unsupported bullets are shown flagged, never silently included.
+2. Q: Why pgvector instead of FAISS or Pinecone? A: The app already uses Supabase Postgres, so pgvector adds vector search without another service, and row-level security keeps each user's chunks private. At ~20 chunks per resume an exact scan is fast. I'd add an HNSW index if the table grows.
+3. Q: How do you measure faithfulness? A: I hand-labelled 20 generated bullets against their evidence and compared my labels with the checker's. That gives a faithfulness rate and the checker's agreement with a human.
+
+**Bugs and fixes:**
+- A test assumed "Docker" was missing from the sample resume, but it's in the skills list. The test was wrong, not the code. Added a separate test for a truly missing must-have.
+- The Tailor page imported a helper from the scorer page, which pulled in the whole dashboard. It now has its own small error helper.
+
+**My notes:**
+

@@ -1,6 +1,7 @@
 """Shared test helpers. No test touches the network: Groq and Supabase are mocked."""
 
 import hashlib
+import logging
 import os
 import sys
 from pathlib import Path
@@ -34,6 +35,18 @@ class FakeEmbedder:
         return np.stack([self._vec(t) for t in texts])
 
 
+@pytest.fixture(autouse=True)
+def _keep_tests_out_of_the_app_log():
+    """The app logger writes to backend/logs/ats_scorer.log. Tests must not add fake entries there."""
+    app_logger = logging.getLogger("ats_resume_scorer")
+    file_handlers = [h for h in app_logger.handlers if isinstance(h, logging.FileHandler)]
+    for h in file_handlers:
+        app_logger.removeHandler(h)
+    yield
+    for h in file_handlers:
+        app_logger.addHandler(h)
+
+
 @pytest.fixture
 def embedder():
     return FakeEmbedder()
@@ -62,6 +75,10 @@ def fake_groq():
     from backend.services import llm
 
     created = []
+
+    from backend.services.groq_parser import clear_parse_cache
+
+    clear_parse_cache()  # parse results are cached by text (Step B4); start every test clean
 
     def _make(*replies):
         client = FakeGroq(replies)

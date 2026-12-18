@@ -134,13 +134,61 @@ async def ingest_job_posting(body: JobIngestRequest, user_id: str = Depends(get_
     from backend.services.job_ingest import JobIngestError, ingest_job
     from backend.services.llm import LLMError
 
+    logger.info(f"Job ingest requested: {'url=' + body.url if body.url else 'pasted text'}")
     try:
         return await run_in_threadpool(ingest_job, body.url, body.text)
     except JobIngestError as exc:
+        logger.warning(f'Job ingest rejected ({body.url or "text"}): {exc}')
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMError as exc:
         logger.error(f'Job parsing failed: {exc}')
         raise HTTPException(status_code=502, detail='The AI parser failed to read this job. Try again.') from exc
+
+
+@router.post('/tailor')
+async def tailor_resume(
+    request: Request,
+    resume: UploadFile = File(..., description='Resume file — PDF or DOCX, max 5 MB'),
+    job_description: str = Form('', description='Job description text'),
+    job_url: str = Form('', description='Or a job posting link'),
+    user_id: str = Depends(get_current_user),
+):
+    """Step B4: grounded bullets + cover letter, every bullet cited and fact-checked."""
+    from backend.services.groq_parser import parse_job_description, parse_resume
+    from backend.services.job_ingest import JobIngestError, ingest_job
+    from backend.services.llm import LLMError
+    from backend.services.resume_parser import parse_resume_file
+    from backend.services.tailoring import tailor
+
+    if not (job_description.strip() or job_url.strip()):
+        raise HTTPException(status_code=422, detail='Send the job description text or a job link.')
+    try:
+        resume_text, _ = parse_resume_file(await resume.read(), resume.filename or 'resume')
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f'Could not read or parse the resume: {exc}') from exc
+
+    matcher = getattr(request.app.state, 'matcher', request.app.state.embedder)
+
+    def _run() -> dict:
+        if job_url.strip():
+            job = ingest_job(url=job_url.strip())
+            job_text, parsed_jd = job['text'], job['parsed']
+        else:
+            job_text = job_description.strip()
+            parsed_jd = parse_job_description(job_text)
+        return tailor(user_id=user_id, resume_text=resume_text, parsed_resume=parse_resume(resume_text),
+                      job_text=job_text, parsed_jd=parsed_jd, embedder=matcher)
+
+    try:
+        return await run_in_threadpool(_run)
+    except JobIngestError as exc:
+        logger.warning(f'Tailor: job link rejected ({job_url}): {exc}')
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LLMError as exc:
+        logger.error(f'Tailoring LLM call failed: {exc}')
+        raise HTTPException(status_code=502, detail=f'The AI step failed: {exc}') from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get('/health')

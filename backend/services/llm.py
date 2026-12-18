@@ -48,16 +48,19 @@ def set_client(client: Any) -> None:
     _client = client
 
 
-def _complete(system: str, user: str, *, json_mode: bool, max_tokens: int, temperature: float) -> str:
+def _complete(
+    system: str, user: str, *, json_mode: bool, max_tokens: int, temperature: float, model: Optional[str] = None
+) -> str:
+    model = model or GROQ_MODEL
     kwargs: dict[str, Any] = {
-        "model": GROQ_MODEL,
+        "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
-    if GROQ_MODEL.startswith("openai/gpt-oss"):
+    if model.startswith("openai/gpt-oss"):
         # Reasoning models spend output tokens on thinking; keep it short so the JSON isn't cut off.
         kwargs["extra_body"] = {"reasoning_effort": "low"}
     try:
@@ -95,9 +98,10 @@ def generate_json(
     *,
     max_tokens: int = LLM_MAX_TOKENS,
     temperature: float = 0.0,
+    model: Optional[str] = None,
 ) -> T:
     """Ask for JSON, validate it with `schema`; on failure retry once with the error shown to the model."""
-    raw = _complete(system, user, json_mode=True, max_tokens=max_tokens, temperature=temperature)
+    raw = _complete(system, user, json_mode=True, max_tokens=max_tokens, temperature=temperature, model=model)
     error = _validate(raw, schema)
     if isinstance(error, BaseModel):
         return error
@@ -107,7 +111,7 @@ def generate_json(
         f"Your previous reply could not be used: {error}\n"
         "Return ONLY one valid JSON object that follows the requested structure.\n\n" + user
     )
-    raw = _complete(system, retry_user, json_mode=True, max_tokens=max_tokens, temperature=temperature)
+    raw = _complete(system, retry_user, json_mode=True, max_tokens=max_tokens, temperature=temperature, model=model)
     result = _validate(raw, schema)
     if isinstance(result, BaseModel):
         return result

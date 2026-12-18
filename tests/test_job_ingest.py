@@ -54,6 +54,17 @@ def test_public_url_is_accepted(public_dns):
     assert job_ingest.validate_url(" https://jobs.example.com/123 ") == "https://jobs.example.com/123"
 
 
+def test_text_pasted_after_the_link_is_ignored(public_dns):
+    url = "https://job-boards.greenhouse.io/builtin/jobs/6882201, which is an Applied AI Engineer role"
+    assert job_ingest.validate_url(url) == "https://job-boards.greenhouse.io/builtin/jobs/6882201"
+
+
+def test_page_without_requirements_is_rejected(fake_groq):
+    fake_groq(json.dumps({"job_title": "", "required_skills": [], "preferred_skills": [], "keywords": ["careers"]}))
+    with pytest.raises(JobIngestError, match="doesn't look like a single job posting"):
+        ingest_job(text="Current openings at Built In. We help tech talent build careers. " * 5)
+
+
 def _client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -71,10 +82,32 @@ def test_redirect_to_internal_address_is_blocked(public_dns):
         fetch_html("https://jobs.example.com/x", client)
 
 
-def test_403_explains_job_boards_block_bots(public_dns):
+def test_403_suggests_pasting(public_dns):
     client = _client(lambda req: httpx.Response(403, text="denied"))
-    with pytest.raises(JobIngestError, match="Paste the job text"):
-        fetch_html("https://www.linkedin.com/jobs/view/1", client)
+    with pytest.raises(JobIngestError, match="Paste Text"):
+        fetch_html("https://careers.example.com/jobs/1", client)
+
+
+@pytest.mark.parametrize("url,site", [
+    ("https://www.naukri.com/job-listings-data-scientist-123", "Naukri"),
+    ("https://in.linkedin.com/jobs/view/1", "LinkedIn"),
+    ("https://www.indeed.co.in/viewjob?jk=1", "Indeed"),
+])
+def test_bot_blocking_job_boards_fail_fast_without_a_request(url, site):
+    with pytest.raises(JobIngestError, match=f"{site} doesn't allow apps"):
+        job_ingest.validate_url(url)   # no DNS lookup or download happens
+
+
+def test_lookalike_domain_is_not_treated_as_blocked():
+    assert job_ingest.blocked_site("notnaukri.com") is None
+    assert job_ingest.blocked_site("jobs.naukri.com") == "Naukri"
+
+
+def test_timeout_suggests_pasting(public_dns):
+    def slow(req):
+        raise httpx.ReadTimeout("timed out", request=req)
+    with pytest.raises(JobIngestError, match="took too long.*Paste Text"):
+        fetch_html("https://careers.example.com/x", _client(slow))
 
 
 def test_non_html_and_oversized_pages_are_rejected(public_dns, monkeypatch):

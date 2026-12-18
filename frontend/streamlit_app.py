@@ -74,6 +74,10 @@ with st.sidebar:
         st.session_state.current_view = 'scorer'
         st.rerun()
     
+    if st.button("✍️ Tailor", use_container_width=True):
+        st.session_state.current_view = 'tailor'
+        st.rerun()
+
     if st.button("📊 History", use_container_width=True):
         st.session_state.current_view = 'history'
         st.rerun()
@@ -165,6 +169,10 @@ elif st.session_state.current_view == 'scorer':
     # Import and render scorer page
     from frontend.views import scorer
     scorer.render()
+
+elif st.session_state.current_view == 'tailor':
+    from frontend.views import tailor
+    tailor.render()
 
 elif st.session_state.current_view == 'history':
     # Import and render history page

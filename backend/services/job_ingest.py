@@ -32,6 +32,15 @@ MAX_TEXT_CHARS = 20_000
 MIN_TEXT_CHARS = 200
 MAX_REDIRECTS = 5
 USER_AGENT = "Mozilla/5.0 (compatible; JobFitAI/1.0; +https://github.com/alvin19111997/jobfit-ai)"
+PASTE_HINT = "Open the job in your browser, copy the description and use 'Paste Text' instead."
+
+# Job boards that block automated access or build the page with JavaScript (so a plain download has no
+# job text). Naukri, for example, stalls non-browser requests until they time out. Fail fast instead.
+BOT_BLOCKING_SITES = {
+    "linkedin.com": "LinkedIn", "naukri.com": "Naukri", "indeed.com": "Indeed", "indeed.co.in": "Indeed",
+    "glassdoor.com": "Glassdoor", "glassdoor.co.in": "Glassdoor", "foundit.in": "foundit",
+    "instahyre.com": "Instahyre", "wellfound.com": "Wellfound",
+}
 
 INJECTION_PATTERNS = [
     r"ignore (all |any )?(the )?(previous|prior|above|earlier) (instructions|prompts?|rules)",
@@ -74,13 +83,25 @@ def _is_public_host(host: str) -> bool:
     return True
 
 
+def blocked_site(host: str) -> str | None:
+    host = host.lower()
+    for domain, name in BOT_BLOCKING_SITES.items():
+        if host == domain or host.endswith("." + domain):
+            return name
+    return None
+
+
 def validate_url(url: str) -> str:
-    url = (url or "").strip()
+    # Use only the link itself: people often paste a link followed by a description or punctuation.
+    url = (url or "").strip().split()[0].rstrip(".,;)]>\"'") if (url or "").strip() else ""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise JobIngestError("Only http(s) links are supported.")
     if not parsed.hostname:
         raise JobIngestError("That doesn't look like a valid link.")
+    site = blocked_site(parsed.hostname)
+    if site:
+        raise JobIngestError(f"{site} doesn't allow apps to read its job pages. {PASTE_HINT}")
     if parsed.username or parsed.password:
         raise JobIngestError("Links with embedded credentials are not allowed.")
     if not _is_public_host(parsed.hostname):
@@ -103,10 +124,7 @@ def fetch_html(url: str, client: Optional[httpx.Client] = None) -> str:
                     current = validate_url(urljoin(current, location))
                     continue
                 if resp.status_code in (401, 403):
-                    raise JobIngestError(
-                        f"The site refused access ({resp.status_code}). Many job boards (e.g. LinkedIn) "
-                        "block automated access. Paste the job text instead."
-                    )
+                    raise JobIngestError(f"The site refused access ({resp.status_code}). {PASTE_HINT}")
                 if resp.status_code >= 400:
                     raise JobIngestError(f"The site returned an error ({resp.status_code}).")
                 ctype = resp.headers.get("content-type", "")
@@ -121,7 +139,7 @@ def fetch_html(url: str, client: Optional[httpx.Client] = None) -> str:
                 return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
         raise JobIngestError("Too many redirects.")
     except httpx.TimeoutException:
-        raise JobIngestError("The site took too long to respond.") from None
+        raise JobIngestError(f"The site took too long to respond (it may block apps). {PASTE_HINT}") from None
     except httpx.HTTPError as exc:
         raise JobIngestError(f"Could not fetch the page: {exc.__class__.__name__}.") from None
     finally:
@@ -164,7 +182,7 @@ def ingest_job(url: Optional[str] = None, text: Optional[str] = None, client: Op
         source = "text"
 
     if len(job_text) < MIN_TEXT_CHARS:
-        raise JobIngestError("Couldn't find enough job text on that page. Paste the job description instead.")
+        raise JobIngestError(f"Couldn't find enough job text on that page. {PASTE_HINT}")
 
     truncated = len(job_text) > MAX_TEXT_CHARS
     job_text = job_text[:MAX_TEXT_CHARS]
@@ -173,5 +191,11 @@ def ingest_job(url: Optional[str] = None, text: Optional[str] = None, client: Op
         logger.warning(f"Possible prompt injection in job posting: {hits}")
 
     parsed = parse_job_description(job_text)
+    if not (parsed.get("required_skills") or parsed.get("preferred_skills") or parsed.get("key_responsibilities")):
+        # e.g. a closed job that redirects to the company's "current openings" page.
+        raise JobIngestError(
+            "That page doesn't look like a single job posting: no requirements or responsibilities found. "
+            f"The job may have closed, or the link may point to a list of jobs. {PASTE_HINT}"
+        )
     return IngestedJob(source=source, url=url, text=job_text, parsed=parsed,
                        injection_suspected=bool(hits), injection_matches=hits, truncated=truncated).to_dict()

@@ -57,6 +57,19 @@ def ingest_job(access_token: str, url: str = "", text: str = "") -> Dict[str, An
     return response.json()
 
 
+def tailor(resume_file, access_token: str, job_description: str = "", job_url: str = "") -> Dict[str, Any]:
+    """Step B4: grounded bullets + cover letter with citations and claim checks."""
+    response = requests.post(
+        f"{_backend_url()}/api/v1/tailor",
+        files={"resume": (resume_file.name, resume_file.getvalue(), resume_file.type)},
+        data={"job_description": job_description, "job_url": job_url},
+        headers=_auth_headers(access_token),
+        timeout=240,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def get_history(access_token: str) -> List[Dict[str, Any]]:
     response = requests.get(
         f"{_backend_url()}/api/v1/history",

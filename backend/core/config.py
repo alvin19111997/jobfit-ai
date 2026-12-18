@@ -76,8 +76,16 @@ EMBED_MAX_CHARS = 5000
 # The free Groq plan no longer includes Llama chat models (Step A1).
 GROQ_MODEL       = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
 LLM_TIMEOUT_S    = float(os.getenv("LLM_TIMEOUT_S", "45"))
-LLM_MAX_RETRIES  = int(os.getenv("LLM_MAX_RETRIES", "2"))   # network / 429 / 5xx retries inside the SDK
+LLM_MAX_RETRIES  = int(os.getenv("LLM_MAX_RETRIES", "3"))   # network / 429 / 5xx retries inside the SDK (honours Retry-After)
 LLM_MAX_TOKENS   = 4096
+# Claim checking runs on a smaller model: on the free Groq plan each model has its own ~8K tokens/minute
+# budget, so splitting the calls keeps one tailoring run (4 LLM calls) under the limit.
+GROQ_MODEL_CHECKER = os.getenv("GROQ_MODEL_CHECKER") or "openai/gpt-oss-20b"
+
+# ── Tailoring / RAG (Step B4) ──
+TAILOR_TOP_K          = 3      # chunks retrieved per target skill
+TAILOR_MAX_TARGETS    = 8      # JD skills we tailor towards per run
+EMBEDDING_DIM         = 768    # all-mpnet-base-v2 / jobfit-mpnet; must match the pgvector column
 
 SUPABASE_URL       = os.getenv('SUPABASE_URL', '')
 SUPABASE_KEY       = os.getenv('SUPABASE_KEY', '')          # service_role — DB writes (bypasses RLS)

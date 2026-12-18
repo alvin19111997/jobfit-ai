@@ -5,8 +5,10 @@ one corrective retry, timeouts). The course version had an inverted `if` in pars
 every valid reply was treated as invalid and Groq was called twice per resume.
 """
 
+import copy
 import logging
 import re
+from functools import lru_cache
 from typing import Dict
 
 from backend.models.llm_schemas import ParsedJD, ParsedResume
@@ -67,9 +69,16 @@ Important instructions:
 Resume Text:
 {raw_text}"""
 
-def parse_resume(raw_text: str) -> Dict:
+@lru_cache(maxsize=64)
+def _parse_resume_cached(raw_text: str) -> Dict:
     prompt = RESUME_USER_PROMPT.format(raw_text=raw_text)
     return generate_json(RESUME_SYSTEM_PROMPT, prompt, ParsedResume).model_dump()
+
+
+def parse_resume(raw_text: str) -> Dict:
+    # Cached by exact text (Step B4): "Analyze" then "Tailor" on the same resume costs one LLM call, not two.
+    # A copy is returned so callers can't modify the cached value.
+    return copy.deepcopy(_parse_resume_cached(raw_text))
 
 
 JD_SYSTEM_PROMPT = (
@@ -110,6 +119,16 @@ def _neutralise_tags(text: str) -> str:
     return re.sub(r"<\s*/?\s*job_posting\s*>", "[removed tag]", text, flags=re.I)
 
 
-def parse_job_description(raw_text: str) -> Dict:
+@lru_cache(maxsize=64)
+def _parse_jd_cached(raw_text: str) -> Dict:
     prompt = JD_USER_PROMPT.format(raw_text=_neutralise_tags(raw_text))
     return generate_json(JD_SYSTEM_PROMPT, prompt, ParsedJD).model_dump()
+
+
+def parse_job_description(raw_text: str) -> Dict:
+    return copy.deepcopy(_parse_jd_cached(raw_text))
+
+
+def clear_parse_cache() -> None:
+    _parse_resume_cached.cache_clear()
+    _parse_jd_cached.cache_clear()

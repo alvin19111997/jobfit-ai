@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["notebooks", "venv", ".venv", "models", "frontend"]  # frontend: next pass
+
+[tool.ruff.lint]
+# Pyflakes (unused imports/variables, undefined names), pycodestyle errors, import sorting,
+# and a few bug-catching rules. Style-only rules are left off so the course code isn't rewritten.
+select = ["F", "E9", "I", "B006"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "frontend"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]

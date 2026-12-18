@@ -1,11 +1,12 @@
+from typing import Dict, List, Optional
+
 import spacy
 from sentence_transformers import SentenceTransformer
-from typing import Dict, List, Optional
-from backend.models.schemas import IssueDetail
-from backend.services.groq_parser import parse_resume, parse_job_description
-from backend.services.jd_matcher import compare_resume_with_jd
-from backend.services.feedback_engine import analyze_issues, generate_issues_summary
+
 from backend.services.ats_scorer import calculate_overall_score, validate_skills_with_projects
+from backend.services.feedback_engine import analyze_issues, generate_issues_summary
+from backend.services.groq_parser import parse_job_description, parse_resume
+from backend.services.jd_matcher import compare_resume_with_jd
 
 
 def analyze_full_resume(
@@ -68,7 +69,8 @@ def analyze_full_resume(
         )
 
     from backend.utils.file_utils import (
-        get_default_grammar_results, get_default_location_results,
+        get_default_grammar_results,
+        get_default_location_results,
     )
     grammar_results  = get_default_grammar_results()
     location_results = get_default_location_results()

@@ -1,15 +1,9 @@
 import logging
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from backend.api.auth import get_current_user
 from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails
-from backend.utils.file_utils import (
-    get_default_grammar_results,
-    get_default_location_results,
-    get_default_skill_validation_results,
-)
 
 logger = logging.getLogger('ats_resume_scorer')
 
@@ -27,9 +21,6 @@ async def analyze_resume(
     job_description: str = Form('', description='Job description text (optional)'),
     user_id: str = Depends(get_current_user),
 ):
-    warnings: List[str] = []
-
-
     nlp      = request.app.state.nlp
     embedder = request.app.state.embedder
     matcher  = getattr(request.app.state, 'matcher', embedder)
@@ -40,8 +31,6 @@ async def analyze_resume(
         filename   = resume.filename or 'resume'
 
         from backend.services.resume_parser import (
-            FileParsingError,
-            FileValidationError,
             parse_resume_file,
         )
 
@@ -70,7 +59,6 @@ async def analyze_resume(
         logger.error(f'Full analysis pipeline failed: {exc}')
         raise HTTPException(status_code=500, detail=f'Analysis pipeline failed: {exc}')
 
-    from backend.models.schemas import ComponentScores
 
     #Extract jd_comparison details
     jd_comparison_result = None
@@ -177,9 +165,10 @@ async def generate_pdf(
     data: AnalysisResponse,
     user_id: str = Depends(get_current_user),
 ):
-    from backend.services.report_generator import generate_html_reports
-    from backend.services.pdf_export import generate_combined_pdf
     from fastapi.responses import Response
+
+    from backend.services.pdf_export import generate_combined_pdf
+    from backend.services.report_generator import generate_html_reports
 
     try:
         html_docs = generate_html_reports(data.model_dump())
@@ -206,10 +195,11 @@ async def generate_history_pdf(
     analysis_id: str,
     user_id: str = Depends(get_current_user),
 ):
-    from backend.database.supabase_db import get_user_history
-    from backend.services.report_generator import generate_html_reports
-    from backend.services.pdf_export import generate_combined_pdf
     from fastapi.responses import Response
+
+    from backend.database.supabase_db import get_user_history
+    from backend.services.pdf_export import generate_combined_pdf
+    from backend.services.report_generator import generate_html_reports
 
     history = await get_user_history(user_id)
     analysis_data = next((item["analysis_result"] for item in history if item["id"] == analysis_id), None)

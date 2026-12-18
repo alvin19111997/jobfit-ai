@@ -1,26 +1,20 @@
 import io
+from typing import Optional, Tuple
+
 import magic
-from typing import Tuple, Optional, Tuple
-
 import pdfplumber
-from docx import Document
 import PyPDF2
+from docx import Document
 
-from backend.utils.file_utils import(
-    FileParsingError, 
-    TextExtractionError, 
-    FileUploadError, 
-    log_error, 
-    log_warning, 
-    log_info, 
-    with_fallback
+from backend.core.config import MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB, SUPPORTED_MIME_TYPES
+from backend.utils.file_utils import (
+    TextExtractionError,
+    log_error,
+    log_info,
+    log_warning,
+    with_fallback,
 )
 
-from backend.core.config import (
-    MAX_FILE_SIZE_BYTES,
-    MAX_FILE_SIZE_MB, 
-    SUPPORTED_MIME_TYPES
-)
 
 class FileParsingError(Exception):
     pass
@@ -225,7 +219,7 @@ def parse_resume_file(file_data: bytes, filename:str)->Tuple[str, dict]:
             log_warning(f'valiudation failed for file {filename}', context='parse_resume_file')
             raise FileValidationError(error_msg)
     
-    except FileValidationError as e:
+    except FileValidationError:
         raise 
 
     except Exception as e:

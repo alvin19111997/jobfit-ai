@@ -44,14 +44,40 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _jd_model = os.getenv("JD_MATCH_MODEL") or "models/jobfit-mpnet"
 JD_MATCH_MODEL = str(PROJECT_ROOT / _jd_model) if (PROJECT_ROOT / _jd_model).exists() else _jd_model
 
-# Score component weights — this is business logic treated as config
+# ── Scoring rules (Step B1: moved here from ats_scorer.py / jd_matcher.py, values unchanged) ──
+# Maximum points per ATS sub-score.
 SCORE_WEIGHTS = {
-    "formatting": 20, "keywords": 25, "content": 25,
-    "skill_validation": 15, "ats_compatibility": 15,
+    "formatting": 20.0, "keywords": 25.0, "content": 25.0,
+    "skill_validation": 15.0, "ats_compatibility": 15.0,
 }
+# Inside the "skills" part: keywords% vs skill-validation% (0.6 / 0.4).
+SKILLS_KEYWORD_SHARE = 0.6
+# How the sub-score percentages combine into the base score (sums to 1.0).
+SCORE_BLEND = {"skills": 0.40, "content": 0.30, "formatting": 0.15, "ats_compatibility": 0.15}
+# (validation % at least, bonus points), checked in order.
+SKILL_VALIDATION_BONUSES = [(0.9, 2.0), (0.8, 1.0)]
+GRAMMAR_CLEAN_BONUS = 1.0
+# (share of JD keywords missing above, penalty points), checked in order.
+MISSING_JD_KEYWORD_PENALTIES = [(0.7, 15.0), (0.5, 10.0), (0.3, 5.0)]
+# Cosine similarity (MiniLM) needed to count a skill as shown in a project.
+SKILL_VALIDATION_THRESHOLD = 0.6
+# rapidfuzz token_sort_ratio needed to count two keywords as the same.
+FUZZY_MATCH_THRESHOLD = 80
+# A JD skill counts as covered by the resume above this fuzzy score (skills gap).
+SKILLS_GAP_FUZZY_THRESHOLD = 75
 
+# JD match % = keyword overlap x 0.6 + semantic similarity x 0.4
 JD_KEYWORD_WEIGHT=0.6
 JD_SEMANTIC_WEIGHT=0.4
+# Characters of resume / JD text sent to the embedding model.
+EMBED_MAX_CHARS = 5000
+
+# ── LLM (Groq) ──
+# The free Groq plan no longer includes Llama chat models (Step A1).
+GROQ_MODEL       = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+LLM_TIMEOUT_S    = float(os.getenv("LLM_TIMEOUT_S", "45"))
+LLM_MAX_RETRIES  = int(os.getenv("LLM_MAX_RETRIES", "2"))   # network / 429 / 5xx retries inside the SDK
+LLM_MAX_TOKENS   = 4096
 
 SUPABASE_URL       = os.getenv('SUPABASE_URL', '')
 SUPABASE_KEY       = os.getenv('SUPABASE_KEY', '')          # service_role — DB writes (bypasses RLS)

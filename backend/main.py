@@ -1,17 +1,20 @@
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.core.config import(
-    ALLOWED_ORIGINS, 
-    APP_DESCRIPTION, 
-    APP_TITLE, 
-    APP_VERSION, 
-    SPACY_MODEL_PRIMARY, 
-    SPACY_MODEL_SECONDARY, SENTENCE_TRANSFORMER_MODEL, JD_MATCH_MODEL
-)
 from backend.api.routes import router
+from backend.core.config import (
+    ALLOWED_ORIGINS,
+    APP_DESCRIPTION,
+    APP_TITLE,
+    APP_VERSION,
+    JD_MATCH_MODEL,
+    SENTENCE_TRANSFORMER_MODEL,
+    SPACY_MODEL_PRIMARY,
+    SPACY_MODEL_SECONDARY,
+)
 
 logger=logging.getLogger('ats_resume_scorer')
 

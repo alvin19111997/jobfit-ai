@@ -1,12 +1,14 @@
-import logging
-import httpx
 import json
+import logging
 from datetime import datetime, timezone
-from typing import List, Optional, Dict
+from typing import Dict, List, Optional
+
+import httpx
 
 logger = logging.getLogger('ats_resume_scorer')
 
-from backend.core.config import SUPABASE_URL, SUPABASE_KEY
+from backend.core.config import SUPABASE_KEY, SUPABASE_URL
+
 
 def _get_headers():
     if not SUPABASE_URL or not SUPABASE_KEY:

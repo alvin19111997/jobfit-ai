@@ -1,11 +1,21 @@
 import re
-import spacy
-import numpy as np
-from sentence_transformers import SentenceTransformer
 from typing import Dict, List, Optional, Tuple
 
+import numpy as np
+import spacy
+from sentence_transformers import SentenceTransformer
+
+from backend.core.config import (
+    FUZZY_MATCH_THRESHOLD,
+    GRAMMAR_CLEAN_BONUS,
+    MISSING_JD_KEYWORD_PENALTIES,
+    SCORE_BLEND,
+    SCORE_WEIGHTS,
+    SKILL_VALIDATION_BONUSES,
+    SKILL_VALIDATION_THRESHOLD,
+    SKILLS_KEYWORD_SHARE,
+)
 from backend.utils.file_utils import log_warning
-from backend.core.config import SENTENCE_TRANSFORMER_MODEL
 from backend.utils.matching import fuzzy_match_keywords
 
 ZIP_CODE_PATTERN = r'\b\d{5}(?:-\d{4})?\b'
@@ -119,7 +129,7 @@ def validate_skills_with_projects(
     projects: List[Dict],
     experience_entries: List[Dict],
     embedder: SentenceTransformer,
-    threshold: float = 0.6,
+    threshold: float = SKILL_VALIDATION_THRESHOLD,
 ) -> Dict:
     
     if not skills:
@@ -230,7 +240,7 @@ def _calc_keywords_score(
 
     if jd_keywords:
         all_resume_terms = list(set(resume_keywords + skills))
-        fuzzy_result     = fuzzy_match_keywords(all_resume_terms, jd_keywords, threshold=80)
+        fuzzy_result     = fuzzy_match_keywords(all_resume_terms, jd_keywords, threshold=FUZZY_MATCH_THRESHOLD)
         match_pct        = len(fuzzy_result['matched']) / len(jd_keywords) if jd_keywords else 0
         score += _tier_score(match_pct, [(0.7,5.0),(0.5,4.0),(0.3,3.0),(0.2,2.0),(0.1,1.0)])
     
@@ -327,10 +337,7 @@ def calculate_overall_score(
     skill_validation_score  = _calc_skill_validation_score(skill_validation_results)
     ats_compatibility_score = _calc_ats_compatibility_score(text, location_results, parsed_resume)
 
-    COMPONENT_MAX = {
-        'formatting': 20.0, 'keywords': 25.0, 'content': 25.0,
-        'skill_validation': 15.0, 'ats_compatibility': 15.0,
-    }
+    COMPONENT_MAX = SCORE_WEIGHTS
 
     formatting_pct        = (formatting_score        / COMPONENT_MAX['formatting'])        * 100.0
     keywords_pct          = (keywords_score          / COMPONENT_MAX['keywords'])          * 100.0
@@ -338,13 +345,13 @@ def calculate_overall_score(
     skill_validation_pct  = (skill_validation_score  / COMPONENT_MAX['skill_validation'])  * 100.0
     ats_compatibility_pct = (ats_compatibility_score / COMPONENT_MAX['ats_compatibility']) * 100.0
 
-    skills_keywords_pct = (keywords_pct * 0.6) + (skill_validation_pct * 0.4)
+    skills_keywords_pct = (keywords_pct * SKILLS_KEYWORD_SHARE) + (skill_validation_pct * (1 - SKILLS_KEYWORD_SHARE))
 
     base_score = (
-        skills_keywords_pct   * 0.40 +
-        content_pct           * 0.30 +
-        formatting_pct        * 0.15 +
-        ats_compatibility_pct * 0.15
+        skills_keywords_pct   * SCORE_BLEND['skills'] +
+        content_pct           * SCORE_BLEND['content'] +
+        formatting_pct        * SCORE_BLEND['formatting'] +
+        ats_compatibility_pct * SCORE_BLEND['ats_compatibility']
     )
 
     penalties = {}
@@ -358,31 +365,26 @@ def calculate_overall_score(
         penalties['location_privacy'] = location_results['penalty_applied']
 
     validation_pct = skill_validation_results.get('validation_percentage', 0.0)
-    if validation_pct >= 0.9:
-        bonuses['excellent_skill_validation'] = 2.0
-        score += 2.0
-    elif validation_pct >= 0.8:
-        bonuses['good_skill_validation'] = 1.0
-        score += 1.0
+    for (min_pct, pts), name in zip(SKILL_VALIDATION_BONUSES, ('excellent_skill_validation', 'good_skill_validation')):
+        if validation_pct >= min_pct:
+            bonuses[name] = pts
+            score += pts
+            break
 
     if grammar_results.get('total_errors', 0) == 0:
-        bonuses['perfect_grammar'] = 1.0
-        score += 1.0
+        bonuses['perfect_grammar'] = GRAMMAR_CLEAN_BONUS
+        score += GRAMMAR_CLEAN_BONUS
 
     if jd_keywords and len(jd_keywords) > 0:
         all_resume_terms = list(set((keywords or []) + (skills or [])))
-        fuzzy_result     = fuzzy_match_keywords(all_resume_terms, jd_keywords, threshold=80)
+        fuzzy_result     = fuzzy_match_keywords(all_resume_terms, jd_keywords, threshold=FUZZY_MATCH_THRESHOLD)
         missing_pct      = len(fuzzy_result['missing']) / len(jd_keywords)
 
-        if missing_pct > 0.7:
-            penalties['missing_jd_keywords'] = 15.0
-            score -= 15.0
-        elif missing_pct > 0.5:
-            penalties['missing_jd_keywords'] = 10.0
-            score -= 10.0
-        elif missing_pct > 0.3:
-            penalties['missing_jd_keywords'] = 5.0
-            score -= 5.0
+        for above, pts in MISSING_JD_KEYWORD_PENALTIES:
+            if missing_pct > above:
+                penalties['missing_jd_keywords'] = pts
+                score -= pts
+                break
 
     overall_score = min(100.0, max(0.0, score))
     interpretation = _generate_score_interpretation(overall_score)

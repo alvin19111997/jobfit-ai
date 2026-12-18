@@ -175,3 +175,32 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+## Step B1 — Clean-up, config, LLM wrapper, tests (18 Dec 2026)
+
+**What we built:**
+- `backend/services/llm.py`: the one way to call the LLM. `generate_text` and `generate_json` (Groq **JSON mode** + **Pydantic** validation + **one corrective retry** that shows the model its error), a 45 s timeout and 2 SDK retries for network/429/5xx errors, and a clear `LLMError`.
+- `backend/models/llm_schemas.py`: `ParsedResume` and `ParsedJD`. They're lenient: null becomes the default, `"7"` becomes 7, a number phone becomes a string, and null items are dropped from lists. They replace the hand-written `_validate_*` functions.
+- `groq_parser.py` now only holds the prompts plus `generate_json(...)`.
+- All scoring numbers moved to `backend/core/config.py` (weights, blend, bonuses, penalties, thresholds, embed length) with **identical values**.
+- `pyproject.toml` (ruff + pytest config) and `requirements-dev.txt`.
+- **33 tests** in `tests/`: matching, JD matcher, skill validation (including the A4 "AR in Marketing" bug), golden ATS scores, the LLM wrapper with a fake Groq, Supabase save with a fake httpx, and API auth/health. Nothing calls the network.
+
+**The bug this step found:** in `parse_resume` the course had `if result is None: return ...` the wrong way round. Every **valid** reply was treated as invalid and Groq was called **again**, and a truly invalid reply would have crashed. Every analysis cost 2 calls, which is why the log said "first attempt returned invalid JSON" every time and why the free 100-requests/day limit ran down twice as fast. There's now a test asserting one call for a valid reply.
+
+**How "no behaviour change" was proved:** before touching the scorer, I recorded its output on a fixed resume (72.3 without a JD, 68.3 with one, plus every sub-score). After moving the weights to config, the output was identical. That's now `test_overall_score_golden_values_unchanged_by_refactor`.
+
+**Interview questions:**
+1. Q: How do you make LLM output reliable enough to parse? A: JSON mode so the reply is JSON, a Pydantic schema so it has the right shape, lenient defaults for small slips, and one retry that tells the model exactly what was wrong. Timeouts and retries for network errors live in one wrapper, and tests use a fake client.
+2. Q: How do you refactor without breaking scoring? A: Golden-value tests. Record the outputs on fixed inputs first, refactor, and require the same numbers.
+3. Q: Tell me about a costly bug. A: An inverted `if` made every resume parse call the LLM twice. Nothing failed visibly, it just doubled cost and latency. I found it by reading the code behind a log warning that appeared on every request, and I pinned it with a test that counts calls.
+
+**Bugs and fixes:**
+- Inverted `if` in `parse_resume` (double Groq calls). Fixed via the wrapper, with a test.
+- A `null` inside a list (e.g. `["LLM", null]`) failed validation of the whole reply. Found by a test, fixed by cleaning lists after validation.
+- Ruff: 30 unused or duplicate imports and unsorted imports, an unused variable, a shadowed `FileParsingError` import, and an unused `weasyprint.CSS` import.
+
+**Left for later:** `frontend/` isn't linted yet (excluded in `pyproject.toml`). `recommendation_engine.py` is still unused. Remove the duplicate `notebooks/jupyter notebooks/` folder.
+
+**My notes:**
+

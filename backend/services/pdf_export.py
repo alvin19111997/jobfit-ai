@@ -1,4 +1,3 @@
-import io
 import logging
 
 # WeasyPrint needs the Pango/GTK libraries. On Windows they come from MSYS2
@@ -6,7 +5,7 @@ import logging
 # Without them the import raises OSError (not ImportError), which used to crash the route with a bare 500.
 WEASYPRINT_ERROR = None
 try:
-    from weasyprint import HTML, CSS
+    from weasyprint import HTML
     WEASYPRINT_INSTALLED = True
 except (ImportError, OSError) as exc:
     WEASYPRINT_INSTALLED = False

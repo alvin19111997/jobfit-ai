@@ -47,3 +47,4 @@ supabase>=2.4                # frontend auth client (email/password + OAuth)
 pandas>=2.2
 openpyxl>=3.1                # pandas.read_excel for data/raw/*.xlsx
 scikit-learn>=1.5            # stratified splits, metrics
+trafilatura>=2.0            # main-text extraction for job links (Step B3)

@@ -1,9 +1,17 @@
 import logging
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from backend.api.auth import get_current_user
-from backend.models.schemas import AnalysisResponse, ComponentScores, JDComparison, SkillValidationDetails
+from backend.models.schemas import (
+    AnalysisResponse,
+    ComponentScores,
+    JDComparison,
+    JobIngestRequest,
+    JobIngestResponse,
+    SkillValidationDetails,
+)
 
 logger = logging.getLogger('ats_resume_scorer')
 
@@ -119,6 +127,21 @@ async def analyze_resume(
         logger.warning(f'History save failed (non-blocking): {exc}')
 
     return response
+
+@router.post('/jobs', response_model=JobIngestResponse)
+async def ingest_job_posting(body: JobIngestRequest, user_id: str = Depends(get_current_user)):
+    """Step B3: a job link or pasted job text -> clean text + structured requirements."""
+    from backend.services.job_ingest import JobIngestError, ingest_job
+    from backend.services.llm import LLMError
+
+    try:
+        return await run_in_threadpool(ingest_job, body.url, body.text)
+    except JobIngestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LLMError as exc:
+        logger.error(f'Job parsing failed: {exc}')
+        raise HTTPException(status_code=502, detail='The AI parser failed to read this job. Try again.') from exc
+
 
 @router.get('/health')
 async def health_check(request: Request):

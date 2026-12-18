@@ -23,3 +23,7 @@ def test_analyze_requires_login():
 
 def test_history_requires_login():
     assert _client().get("/api/v1/history").status_code == 401
+
+
+def test_jobs_requires_login():
+    assert _client().post("/api/v1/jobs", json={"text": "x"}).status_code == 401

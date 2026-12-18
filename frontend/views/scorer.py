@@ -109,11 +109,13 @@ def _render_upload_area(analysis_mode: str):
             st.markdown("### 📋 Job Description")
             jd_method = st.radio(
                 "Input method:",
-                ["Paste Text", "Upload .txt File"],
+                ["Job Link", "Paste Text", "Upload .txt File"],
                 horizontal=True,
                 key="jd_input_method",
             )
-            if jd_method == "Upload .txt File":
+            if jd_method == "Job Link":
+                jd_text = _render_job_link_input()
+            elif jd_method == "Upload .txt File":
                 jd_file = st.file_uploader(
                     "Choose JD file (.txt only)",
                     type=["txt"],
@@ -135,6 +137,47 @@ def _render_upload_area(analysis_mode: str):
             st.info("Switch to 'Job Description Comparison' mode to enable JD matching.")
 
     return resume_file, jd_file, jd_text
+
+
+def _render_job_link_input() -> str:
+    """Step B3: fetch a job posting from a link through POST /api/v1/jobs. Returns the job text."""
+    url = st.text_input(
+        "Job posting link:",
+        placeholder="https://company.com/careers/ai-engineer",
+        key="jd_url",
+        help="Company career pages, Greenhouse and Lever work well. LinkedIn and Naukri usually block "
+             "automated access: if the link fails, use 'Paste Text'.",
+    )
+    if st.button("🔗 Fetch job", key="fetch_job") and url.strip():
+        token = st.session_state.get("access_token")
+        if not token:
+            st.warning("⚠️ Sign in from the sidebar first.")
+        else:
+            try:
+                with st.spinner("Reading the job posting..."):
+                    st.session_state["ingested_job"] = api_client.ingest_job(token, url=url.strip())
+            except requests.RequestException as exc:
+                st.session_state.pop("ingested_job", None)
+                _show_backend_error(exc)
+
+    job = st.session_state.get("ingested_job")
+    if not job or job.get("url") != url.strip():
+        return ""
+
+    parsed = job.get("parsed", {})
+    st.success(f"✅ {parsed.get('job_title') or 'Job'}: {len(job['text'])} characters read")
+    if job.get("injection_suspected"):
+        st.warning(
+            "⚠️ This posting contains text that looks like instructions to an AI "
+            f"({', '.join(job.get('injection_matches', []))}). It was treated as plain text and ignored."
+        )
+    if parsed.get("required_skills"):
+        st.markdown("**Required:** " + ", ".join(parsed["required_skills"]))
+    if parsed.get("preferred_skills"):
+        st.markdown("**Nice to have:** " + ", ".join(parsed["preferred_skills"]))
+    with st.expander("Job text that will be used"):
+        st.text(job["text"][:3000] + ("..." if len(job["text"]) > 3000 else ""))
+    return job["text"]
 
 
 def _render_export_buttons(analysis: dict) -> None:

@@ -44,6 +44,19 @@ def analyze_resume(
     return response.json()
 
 
+def ingest_job(access_token: str, url: str = "", text: str = "") -> Dict[str, Any]:
+    """Step B3: job link (or text) -> clean job text + structured requirements."""
+    payload = {"url": url} if url else {"text": text}
+    response = requests.post(
+        f"{_backend_url()}/api/v1/jobs",
+        json=payload,
+        headers=_auth_headers(access_token),
+        timeout=90,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def get_history(access_token: str) -> List[Dict[str, Any]]:
     response = requests.get(
         f"{_backend_url()}/api/v1/history",

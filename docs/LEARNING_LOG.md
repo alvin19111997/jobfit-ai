@@ -265,3 +265,12 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 
 **My notes:**
 
+
+### B4 follow-up — first real runs (18 Dec, afternoon)
+
+- **Prompt iteration driven by evidence.** Run 1 had 0/5 backed: the writer added "end-to-end" and "reproducible" (and the checker wrongly rejected "client POCs"). v2 told the writer to stay close to the evidence wording and told the checker to accept rewording but reject inflated scope. v3 lets the writer **skip** skills it can't support. For an agentic-LLM job my CV doesn't fit, that gave 3 honest bullets instead of 6 stretched ones. Full table in `evals/results.md`.
+- **Bug: 409 Conflict on concurrent runs.** Delete-then-insert isn't safe when two requests for the same resume overlap. It's now an upsert on the primary key plus pruning of stale ids.
+- **Bug: file logging silently stopped after B1.** ruff removed an "unused" import whose side effect set up the log file handler. `main.py` now sets up logging explicitly, and `tests/test_logging.py` (run in a fresh process) fails if the handler is missing. I proved that by putting the bug back.
+- **Job links:** Naukri, LinkedIn and Indeed block apps (Naukri stalls until timeout), so they're rejected instantly with a "Paste Text" hint. Text pasted after a link is ignored. Pages without requirements (e.g. a closed job that redirects to "current openings") are rejected.
+
+**Interview question:** Q: How did you improve the tailoring quality? A: I ran it on real jobs, read every flagged bullet against my CV, and sorted the failures into writer inflation vs checker mistakes. I changed one prompt at a time and re-ran: 0/5 → 1/6 → 3 honest bullets for a poor-fit job. The remaining checker false positive ("client POCs") is a known limitation I'm measuring with a human-labelled set.

@@ -46,20 +46,25 @@ def test_in_memory_store_returns_top_k_by_cosine():
     assert hits[0]["similarity"] > hits[1]["similarity"]
 
 
-def test_supabase_store_calls_rpc_with_resume_id():
+def test_supabase_store_upserts_then_prunes_and_calls_rpc():
     seen = []
 
     def handler(req):
-        seen.append((req.method, req.url.path, req.content))
+        seen.append(req)
         if req.url.path.endswith("/rpc/match_resume_chunks"):
             return httpx.Response(200, json=[{"id": "res_x_1", "section": "project", "content": "c", "similarity": 0.8}])
-        return httpx.Response(201 if req.method == "POST" else 204, json=[])
+        return httpx.Response(201 if req.method == "POST" else 204)
 
     store = SupabaseChunkStore("https://db.example.co", "key", client=httpx.Client(transport=httpx.MockTransport(handler)))
     store.upsert("u", "rid", [{"id": "res_rid_0", "section": "skills", "content": "Python"}], np.array([[0.1, 0.2]]))
     out = store.top_k("rid", np.array([0.1, 0.2]), 3)
-    assert [m for m, *_ in seen] == ["DELETE", "POST", "POST"]
-    assert json.loads(seen[2][2])["p_resume_id"] == "rid"
+
+    insert, prune, rpc = seen
+    assert insert.method == "POST" and "merge-duplicates" in insert.headers["prefer"]
+    assert insert.url.params["on_conflict"] == "id"                       # concurrent runs can't 409
+    assert prune.method == "DELETE" and prune.url.params["id"] == 'not.in.("res_rid_0")'
+    assert prune.url.params["resume_id"] == "eq.rid"
+    assert json.loads(rpc.content)["p_resume_id"] == "rid"
     assert out[0]["id"] == "res_x_1" and out[0]["similarity"] == 0.8
 
 

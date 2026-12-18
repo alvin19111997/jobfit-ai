@@ -58,16 +58,24 @@ class SupabaseChunkStore:
         self.client = client or httpx.Client(timeout=20)
 
     def upsert(self, user_id: str, resume_id: str, chunks: list[dict], embeddings: np.ndarray) -> None:
-        # Replace this resume's chunks: delete then insert (chunk count can change between versions).
-        r = self.client.delete(f"{self.base}/rest/v1/resume_chunks", headers=self.headers,
-                               params={"resume_id": f"eq.{resume_id}"})
-        r.raise_for_status()
+        # True upsert (insert or update by id), then remove this resume's leftover chunks.
+        # The first version did delete-then-insert, so two runs at once (e.g. a double-click) both
+        # inserted the same ids and one got 409 Conflict.
         rows = [
             {"id": c["id"], "resume_id": resume_id, "user_id": user_id, "section": c["section"],
              "content": c["content"], "embedding": json.dumps([round(float(x), 6) for x in e])}
             for c, e in zip(chunks, embeddings)
         ]
-        r = self.client.post(f"{self.base}/rest/v1/resume_chunks", headers=self.headers, json=rows)
+        r = self.client.post(
+            f"{self.base}/rest/v1/resume_chunks",
+            headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+            params={"on_conflict": "id"},
+            json=rows,
+        )
+        r.raise_for_status()
+        keep = ",".join(f'"{c["id"]}"' for c in chunks)
+        r = self.client.delete(f"{self.base}/rest/v1/resume_chunks", headers=self.headers,
+                               params={"resume_id": f"eq.{resume_id}", "id": f"not.in.({keep})"})
         r.raise_for_status()
 
     def top_k(self, resume_id: str, query_embedding: np.ndarray, k: int) -> list[dict]:

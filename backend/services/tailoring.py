@@ -121,7 +121,8 @@ DRAFT_SYSTEM = (
     "You write resume bullet points and short cover letters for a candidate applying to a job. "
     "You may ONLY use facts that appear in the evidence chunks from the candidate's resume. "
     "Never invent employers, projects, numbers, tools or skills. If the evidence doesn't show a skill, "
-    "don't claim it: write about the closest real experience instead. "
+    "don't claim it. If NO evidence supports a target skill, SKIP that skill: fewer honest bullets are better "
+    "than stretched ones. "
     "Stay close to the evidence wording. Do NOT add scope or quality claims that the evidence doesn't make, "
     "such as 'end-to-end', 'production', 'scalable', 'pipelines', 'reproducible', 'led', 'owned' or 'robust'. "
     "Every bullet must cite the ids of ALL chunks its facts come from: for example, cite the skills chunk "
@@ -147,7 +148,7 @@ Return JSON:
   ],
   "cover_letter": "150-200 words, first person, specific to this job, only facts from the evidence"
 }}
-Write 4 to 6 bullets."""
+Write 2 to 6 bullets: one per target skill that the evidence genuinely supports, and none for the rest."""
 
 CHECK_SYSTEM = (
     "You are a strict but fair fact-checker for resume bullets. For each bullet, compare its factual claims "
@@ -269,6 +270,11 @@ def tailor(
     )
     bullets = check_claims([b.model_dump() for b in draft.bullets[:6]], retrieved)
     supported = sum(1 for b in bullets if b["supported"])
+    logger.info(
+        f"Tailor: resume={resume_id} store={store.name} targets={[t['skill'] for t in targets]} "
+        f"bullets={len(bullets)} supported={supported} "
+        f"flags={[b['reason'][:80] for b in bullets if not b['supported']]}"
+    )
 
     return {
         "resume_id": resume_id,

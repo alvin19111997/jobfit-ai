@@ -49,5 +49,26 @@ Run: Kaggle, Tesla T4, 17 Dec 2026. Notebook: `notebooks/03_jobfit_finetune.ipyn
 
 **Limitation:** mpnet reads at most 384 tokens (about 1,500–2,000 characters). The test texts are about 500 characters, but real resumes are often 3,000+, so the end of a long resume is cut off. Chunking the resume and averaging the chunks is a possible follow-up.
 
+## B4: grounded tailoring on real jobs (18 Dec 2026, first runs)
+
+Same resume (the author's Data Scientist CV, 2,929 characters, 9 chunks in pgvector). "Backed" = the claim checker (gpt-oss-20b) found every fact in the bullet's cited chunks.
+
+| Run | Job | Writer prompt | Bullets | Backed by checker | What the checker flagged |
+|---|---|---|---|---|---|
+| 1 | Onit AI Engineer (agentic LLM, Lever) | v1 | 5 | 0 | "end-to-end", "data pipelines", "reproducible" (added scope words) |
+| 2 | same | v2: stay close to the evidence | 6 | 1 | "deployed prototype models on AWS EC2, enabling API-based access" (invented), "Python data pipelines" |
+| 3 | same | v3: skip unsupported targets | **3** | 1 | "client POCs" (**checker wrong**: it is in the CV) |
+| 4 | Data Scientist (Naukri, pasted) | v3 | 5 | 2 | "clustering", "Git usage", "presenting reports" (only in the skills list, not shown in work) |
+| 5 | same, run twice at once | v3 | 5 | 1 | "applying ARIMA", "Scikit-learn", "presenting to stakeholders" |
+
+**What we learned**
+- **The checker catches real inflation.** The most serious case was an invented AWS EC2 deployment. Its most common catch is "listed as a skill" turned into "used in a project", which is how a careful recruiter reads it too.
+- **Prompt v3 works as intended** for a poor-fit job: 3 bullets instead of 6 stretched ones.
+- **Checker errors exist.** "Client POCs" was flagged twice although the CV says "multiple POC and client projects". The smaller checker model trades accuracy for rate-limit headroom. The human-labelled check below measures how often this happens.
+- **Low "backed" counts mostly mean the CV has little evidence for the job.** For agentic-LLM roles, adding JobFit AI itself to the resume is the real fix.
+
+**Still to do (author):** hand-label 20 bullets → faithfulness rate + checker agreement with a human.
+
 ## Bugs on the way
+- **Two Tailor runs at once got 409 Conflict from Supabase** (delete-then-insert of the same chunk ids). The fallback kept the request working in memory. Fix: a real upsert (`on_conflict=id`, `merge-duplicates`), then prune leftover ids.
 - **Training froze at epoch 4.7 when run on 2 GPUs.** Kaggle's T4 x2 makes the trainer use `DataParallel`. Fix: `CUDA_VISIBLE_DEVICES=0` at the top of the notebook. On one GPU, all 6 epochs took 30 seconds.

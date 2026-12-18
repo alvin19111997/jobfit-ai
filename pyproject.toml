@@ -15,3 +15,4 @@ known-first-party = ["backend", "frontend"]
 testpaths = ["tests"]
 addopts = "-q"
 pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"

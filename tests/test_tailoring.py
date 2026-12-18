@@ -91,10 +91,9 @@ def test_end_to_end_hallucinated_bullet_is_flagged(fake_groq, embedder):
          "chunk_ids": [f"res_{rid}_3"], "target_skill": "SQL"},
         {"text": "Certified Kubernetes Administrator", "chunk_ids": [], "target_skill": "Kubernetes"},
     ], "cover_letter": "Dear team, ..."}
-    verdicts = {"verdicts": [
+    verdicts = {"verdicts": [   # the checker only sees the 2 bullets that passed the rules, numbered 0 and 1
         {"index": 0, "supported": True, "reason": "XGBoost, 95% and 50K are in the project chunk."},
-        {"index": 1, "supported": False, "reason": "Docker, Kubernetes and 1M requests/day are not in the evidence."},
-        {"index": 2, "supported": True, "reason": "SQL feature pipeline is in the loan default chunk."},
+        {"index": 1, "supported": True, "reason": "SQL feature pipeline is in the loan default chunk."},
     ]}
     client = fake_groq(json.dumps(draft), json.dumps(verdicts))
     out = tailor(user_id="user-1", resume_text=RESUME_TEXT, parsed_resume=PARSED_RESUME, job_text=JOB_TEXT,
@@ -103,7 +102,9 @@ def test_end_to_end_hallucinated_bullet_is_flagged(fake_groq, embedder):
     assert len(client.calls) == 2                                   # draft + check (rule-flagged bullet skipped)
     assert client.calls[1]["model"] == "openai/gpt-oss-20b"         # checker runs on the smaller model
     flags = [(b["supported"], b["checked_by"]) for b in out["bullets"]]
-    assert flags == [(True, "llm"), (False, "llm"), (True, "llm"), (False, "rule")]
+    # Bullet 1 (Docker/Kubernetes) is now caught by the skills-list rule before the LLM: Docker is only listed.
+    assert flags == [(True, "llm"), (False, "rule"), (True, "llm"), (False, "rule")]
+    assert "Docker is only in your skills list" in out["bullets"][1]["reason"]
     assert out["summary"] == {"bullets": 4, "supported": 2, "flagged": 2}
     assert all(c["id"].startswith(f"res_{rid}_") for b in out["bullets"] for c in b["citations"])
     # The draft prompt only contains retrieved chunks, wrapped as data.
@@ -143,3 +144,21 @@ def test_empty_resume_is_rejected(embedder):
     with pytest.raises(ValueError):
         tailor(user_id="u", resume_text="", parsed_resume={}, job_text=JOB_TEXT, parsed_jd=PARSED_JD,
                embedder=embedder, store=InMemoryChunkStore())
+
+
+def test_skill_only_in_skills_list_is_flagged_by_rule(fake_groq):
+    client = fake_groq(json.dumps({"verdicts": [{"index": 0, "supported": True, "reason": "in project"}]}))
+    chunks = {
+        "res_a_1": {"id": "res_a_1", "section": "project", "content": "Churn model with XGBoost, 95% accuracy"},
+        "res_a_6": {"id": "res_a_6", "section": "skills", "content": "Skills: Python, SQL, Power BI, XGBoost"},
+    }
+    out = check_claims(
+        [{"text": "Built Power BI dashboards and SQL reports", "chunk_ids": ["res_a_1", "res_a_6"]},
+         {"text": "Built an XGBoost churn model with 95% accuracy", "chunk_ids": ["res_a_1", "res_a_6"]}],
+        chunks, skill_list=["Python", "SQL", "Power BI", "XGBoost"],
+    )
+    assert out[0]["supported"] is False and out[0]["checked_by"] == "rule"
+    assert "SQL, Power BI are only in your skills list" in out[0]["reason"]
+    assert out[1]["supported"] is True                       # XGBoost is shown in the cited project
+    assert len(client.calls) == 1                            # only the second bullet went to the LLM
+    assert "[0] Bullet: Built an XGBoost" in client.calls[0]["messages"][1]["content"]   # renumbered from 1 to 0

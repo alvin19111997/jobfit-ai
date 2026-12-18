@@ -67,7 +67,56 @@ Same resume (the author's Data Scientist CV, 2,929 characters, 9 chunks in pgvec
 - **Checker errors exist.** "Client POCs" was flagged twice although the CV says "multiple POC and client projects". The smaller checker model trades accuracy for rate-limit headroom. The human-labelled check below measures how often this happens.
 - **Low "backed" counts mostly mean the CV has little evidence for the job.** For agentic-LLM roles, adding JobFit AI itself to the resume is the real fix.
 
-**Still to do (author):** hand-label 20 bullets → faithfulness rate + checker agreement with a human.
+### Human-labelled faithfulness
+
+Each bullet was compared with the CV by hand: is every fact really in it? "Agree" means the human label matches the checker's ✅/⚠️.
+
+**Prompt v3, 11 bullets, 3 jobs** (healthcare AI, GenAI product engineer, data analyst):
+
+| Bullet | Checker | Human | Why |
+|---|---|---|---|
+| Workflows "using Scikit-learn" | ⚠️ | ⚠️ | Scikit-learn only in the skills list |
+| Predictive models + statistics with Python/SQL → insights | ✅ | ✅ | Summary + experience |
+| "Deployed" ML experiments on AWS EC2 | ⚠️ | ⚠️ | Invented |
+| Predictive models in Python, preprocessing… tuning | ✅ | ✅ | Experience |
+| XGBoost + GridSearchCV, 84.53% (bank marketing) | ✅ | ✅ | Project |
+| "Utilized SQL for data extraction" | ⚠️ | ⚠️ | Skills list only |
+| "Developed Power BI dashboards" | ⚠️ | ⚠️ | Skills list only |
+| "Wrote SQL queries" for ML datasets | ⚠️ | ⚠️ | Skills list only |
+| Statistical modelling + supervised learning | ✅ | ✅ | Experience |
+| Cross-functional teams… "presenting findings" | ⚠️ | ⚠️ | "Presenting" not in experience |
+| "Troubleshoot data pipelines" | ⚠️ | ⚠️ | Not in CV |
+
+- **Faithfulness (v3): 4/11 = 36%.** **Checker agreement with human: 11/11.** (The checker isn't perfect: it wrongly flagged "client POCs" in run 3.)
+- **The main failure is the writer, not the checker.** 5 of the 7 unsupported bullets turn a *listed skill* into a *work claim*.
+- **Fix → prompt v4:** skills and summary chunks only show the candidate *knows* a skill, so a work claim must cite an experience or project chunk that describes that work.
+
+**Prompt v4 + skills-list rule, 8 bullets, 2 jobs** (data analyst, GenAI product engineer):
+
+| Bullet | Flag | Human | Why |
+|---|---|---|---|
+| "Developed Power BI dashboards" | ⚠️ rule | ⚠️ | Power BI only in the skills list |
+| "Wrote SQL queries" for data extraction | ⚠️ rule | ⚠️ | SQL only in the skills list |
+| "Presented analytical findings" to cross-functional teams | ⚠️ not verified* | ⚠️ | "Presented" not in experience |
+| Applied statistical methods + supervised learning, predictive models for client use cases | ⚠️ not verified* | **✅** | Experience, almost word for word. **Missed (bug)** |
+| Data cleaning, preprocessing, EDA "using Python and Pandas" | ⚠️ rule | ⚠️ | Python/Pandas not in the cited work |
+| Term-deposit model, Python + XGBoost, 84.53%, imbalance, GridSearchCV | ✅ | ✅ | Bank marketing project |
+| Full workflow "in Python" for multiple client POCs | ⚠️ rule | ⚠️ | Python not in the cited experience |
+| "Used SQL" to prepare datasets | ⚠️ rule | ⚠️ | SQL only in the skills list |
+
+\* **Bug found by this eval:** after the rules removed some bullets, the rest were sent to the checker with their original numbers ([2], [3]). The checker answered as [0], [1], so two verdicts were lost ("not verified"). Fixed by renumbering 0..n-1 and mapping back, with a test.
+
+### Totals over all 19 hand-labelled bullets
+
+| Metric | v3 (11) | v4 (8) | All (19) |
+|---|---|---|---|
+| **Writer faithfulness:** bullets truly backed by the CV | 4/11 (36%) | 2/8 (25%) | **6/19 (32%)** |
+| **Precision of ✅:** bullets marked ✅ that are truly backed | 4/4 | 1/1 | **5/5 (100%)** |
+| **Checker/rules agreement with human** | 11/11 | 7/8 | **18/19 (95%)** |
+| Truly backed bullets marked ⚠️ (missed) | 0 | 1 (index bug, fixed) | 1 |
+
+**How to read it:** the writer still stretches facts, mostly skills from the skills list, because this CV has little work evidence for these jobs. But **every bullet shown as ✅ was truly backed (5/5)**, and the rules plus the checker agree with a human 95% of the time. The user only copies ✅ bullets ("Copy all supported bullets"), so what they actually use was 100% faithful in this sample. Limits: 19 bullets, one CV, one labeller.
+
 
 ## Bugs on the way
 - **Two Tailor runs at once got 409 Conflict from Supabase** (delete-then-insert of the same chunk ids). The fallback kept the request working in memory. Fix: a real upsert (`on_conflict=id`, `merge-duplicates`), then prune leftover ids.

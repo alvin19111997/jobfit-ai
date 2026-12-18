@@ -32,6 +32,15 @@ def _render_result(result: dict) -> None:
     if result.get("store") == "memory":
         st.caption("Chunks were kept in memory (Supabase vector table not set up or unavailable).")
 
+    if not result["bullets"]:
+        missing = [t["skill"] for t in result.get("targets", []) if not t.get("in_resume")]
+        st.info(
+            "No bullets: your resume has no evidence for this job's key skills"
+            + (f" ({', '.join(missing)})" if missing else "")
+            + ". JobFit won't invent experience. Add a project or work example that uses them, then try again."
+        )
+        return
+
     st.markdown("### ✍️ Tailored bullets")
     st.caption("Each bullet cites the parts of your resume it is based on. A second AI pass checked every "
                "claim against those parts. Only use flagged bullets after fixing them yourself.")

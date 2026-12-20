@@ -6,7 +6,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-models/
+# Only the top-level models/ folder (the 440 MB fine-tuned matcher). A plain "models/" also hid
+# backend/models/ (the Pydantic schemas), which broke CI.
+/models/
 evals/.cache/
 data/raw/
 .DS_Store

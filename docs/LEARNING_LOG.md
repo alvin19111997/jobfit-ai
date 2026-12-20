@@ -314,3 +314,26 @@ The matcher's percentages run low (it blends semantic similarity with exact keyw
 3. Q: How do you test an agent that depends on an LLM? A: The loop takes a step function. In tests it's a scripted fake that returns a fixed sequence of tool calls, so every path (success, low match, error, step limit) is deterministic and runs offline.
 
 **My notes:**
+
+---
+
+## Step B6: Docker + CI (20 Dec)
+
+**What I built:**
+- `docker/backend.Dockerfile`: Python 3.12 slim, WeasyPrint system libraries, **CPU-only PyTorch** (the default wheel bundles CUDA and is ~2 GB bigger), spaCy and MiniLM downloaded **at build time**, my fine-tuned matcher copied in, runs as a non-root user, with a health check.
+- `docker/frontend.Dockerfile`: Streamlit only, from `requirements-frontend.txt` (no ML libraries, so a small image).
+- `docker-compose.yml`: both services. Secrets come from `.env` at run time and are never baked into an image. The frontend waits until the backend is healthy, and finds it at `http://backend:8000`.
+- `.github/workflows/ci.yml`: on every push, **ruff + pytest** (no secrets needed: Groq and Supabase are faked), then **builds both images and smoke-tests the backend** (`/api/v1/health` must answer).
+- Fixed the matcher bug found in B5: a JD phrase like "basic SQL" or "strong Python skills" now counts as covered when the CV lists SQL or Python. Guarded so long requirement sentences and tiny terms ("R", "Go") don't match by accident. Test added (88 total).
+
+**Why these choices:**
+- **Models at build time:** the container starts without internet and faster; startup cost moves to the build, which is cached.
+- **CI builds the images too:** a broken Dockerfile fails on GitHub, not at deploy time.
+- **`.dockerignore` excludes `.env`:** secrets never enter the build context.
+
+**Interview questions:**
+1. Q: How did you keep the image small? A: CPU-only PyTorch, a slim base, no build tools, a separate light frontend image, and `.dockerignore` for venv, data and tests.
+2. Q: How are secrets handled? A: Never in git or in images. Locally from `.env`, in compose via `env_file`, in CI none are needed because external services are mocked.
+3. Q: What does your CI check? A: Lint, 88 tests, both Docker builds, and a smoke test that the backend container starts and answers its health check.
+
+**My notes:**

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: System libraries (WeasyPrint, libmagic)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libmagic1
+
+      - name: Install dependencies
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint (ruff)
+        run: ruff check backend tests
+
+      - name: Tests (pytest)
+        # No secrets needed: Groq and Supabase are faked in the tests, and no model is downloaded.
+        run: pytest
+
+  docker:
+    # Builds both images on every push, so the Dockerfiles are checked even without Docker on my laptop.
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder for the fine-tuned model (not in git; the backend falls back to MiniLM)
+        run: mkdir -p models && touch models/.keep
+      - name: Build backend image
+        run: docker build -f docker/backend.Dockerfile -t jobfit-backend .
+      - name: Build frontend image
+        run: docker build -f docker/frontend.Dockerfile -t jobfit-frontend .
+      - name: Smoke test the backend image
+        # Starts the container with dummy settings and waits for /api/v1/health (models load at startup).
+        run: |
+          docker run -d --name api -p 8000:8000 -e GROQ_API_KEY=dummy jobfit-backend
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8000/api/v1/health; then echo; echo "healthy"; exit 0; fi
+            sleep 5
+          done
+          docker logs api; exit 1

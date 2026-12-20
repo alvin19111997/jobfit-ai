@@ -22,3 +22,15 @@ def test_fuzzy_match_tolerates_word_order_but_not_different_terms():
 def test_fuzzy_match_threshold_is_respected():
     assert fuzzy_match_keywords(["tensorflow"], ["tensorflow2"], threshold=99)["missing"] == ["tensorflow2"]
     assert fuzzy_match_keywords(["tensorflow"], ["tensorflow2"], threshold=80)["matched"] == ["tensorflow2"]
+
+
+def test_qualified_jd_skill_matches_resume_skill():
+    """Found live in B5: the CV lists SQL, yet "basic SQL" was reported missing."""
+    from backend.utils.matching import fuzzy_match_keywords
+
+    out = fuzzy_match_keywords(["SQL", "Python", "R", "Go"],
+                               ["basic SQL", "strong Python skills", "go-to-market strategy", "R&D",
+                                "deep understanding of ML algorithms for structured and unstructured data"])
+    assert "basic SQL" in out["matched"] and "strong Python skills" in out["matched"]
+    assert "go-to-market strategy" in out["missing"]
+    assert "deep understanding of ML algorithms for structured and unstructured data" in out["missing"]

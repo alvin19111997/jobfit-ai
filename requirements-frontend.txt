@@ -1,0 +1,5 @@
+# Streamlit frontend only (used by docker/frontend.Dockerfile and Streamlit Cloud).
+streamlit>=1.32
+requests>=2.31
+supabase>=2.4
+python-dotenv>=1.0

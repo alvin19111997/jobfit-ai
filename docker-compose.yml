@@ -1,0 +1,30 @@
+# Run the whole app:  docker compose up --build
+# Then open http://localhost:8501   (backend health: http://localhost:8000/api/v1/health)
+# Secrets come from .env (never baked into the images).
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file: .env
+    environment:
+      # Inside the container the model path is fixed; Windows-only settings from .env are ignored.
+      JD_MATCH_MODEL: models/jobfit-mpnet
+      WEASYPRINT_DLL_DIRECTORIES: ""
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    env_file: .env
+    environment:
+      BACKEND_URL: http://backend:8000     # the backend's name on the compose network
+    ports:
+      - "8501:8501"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

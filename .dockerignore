@@ -1,0 +1,21 @@
+# Keep the build context small and secret-free.
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+**/__pycache__/
+*.pyc
+.git/
+.pytest_cache/
+.ruff_cache/
+data/
+notebooks/
+evals/
+docs/
+tests/
+backend/logs/
+frontend/.streamlit/secrets.toml
+*.log
+*.xlsx
+# models/ is NOT ignored: the fine-tuned matcher is copied into the backend image.

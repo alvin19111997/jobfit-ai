@@ -1,0 +1,5 @@
+# Streamlit Community Cloud reads this file (next to streamlit_app.py). Same as ../requirements-frontend.txt.
+streamlit>=1.32
+requests>=2.31
+supabase>=2.4
+python-dotenv>=1.0

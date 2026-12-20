@@ -108,3 +108,30 @@ def get_history_pdf(analysis_id: str, access_token: str) -> bytes:
     )
     response.raise_for_status()
     return response.content
+
+
+def run_agent(resume_file, access_token: str, job_url: str) -> Dict[str, Any]:
+    """Step B5: one agent run (fetch -> score -> tailor -> save draft)."""
+    response = requests.post(
+        f"{_backend_url()}/api/v1/agent/run",
+        files={"resume": (resume_file.name, resume_file.getvalue(), resume_file.type)},
+        data={"job_url": job_url},
+        headers=_auth_headers(access_token),
+        timeout=300,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def list_applications(access_token: str) -> List[Dict[str, Any]]:
+    response = requests.get(f"{_backend_url()}/api/v1/applications",
+                            headers=_auth_headers(access_token), timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+
+def decide_application(app_id: str, status: str, access_token: str) -> Dict[str, Any]:
+    response = requests.patch(f"{_backend_url()}/api/v1/applications/{app_id}", json={"status": status},
+                              headers=_auth_headers(access_token), timeout=30)
+    response.raise_for_status()
+    return response.json()

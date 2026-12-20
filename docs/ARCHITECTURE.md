@@ -147,3 +147,20 @@ Endpoints: `POST /api/v1/analyze-resume`, `GET /api/v1/history`, `DELETE /api/v1
 8. `ALLOWED_ORIGINS` lists only the course's deployed Streamlit URL. This doesn't break local use because Streamlit calls the API from the server, not the browser.
 9. `recommendation_engine.py` is not wired in.
 10. Resume text goes to a third-party LLM. That needs a privacy note in the README.
+
+## 7. Step B5: the agent
+
+```
+POST /agent/run (resume + job link)
+   └─ loop (max 8 steps, controller = gpt-oss-20b)
+        model picks a tool ──► Toolbox checks ids + order ──► service runs ──► short result back to model
+        fetch_job ─► analyze_match ─(match < MIN_MATCH? stop)─► tailor_application ─► save_draft
+                                                                                    │
+                                              applications table, status = pending_approval
+                                                                                    │
+                                      user: PATCH /applications/{id}  approved | rejected
+```
+
+- Stops: max steps, first tool error, low match, draft saved, or the model replies without a tool call.
+- Each step is logged (`Agent step N: tool(args) ok=… …ms`) and returned as the trace.
+- Only claim-checked bullets are saved; the cover letter is saved but marked "not claim-checked" in the UI.

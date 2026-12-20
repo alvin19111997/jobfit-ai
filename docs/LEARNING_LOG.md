@@ -274,3 +274,43 @@ Five sub-scores: formatting /20, keywords /25, content /25, skill validation /15
 - **Job links:** Naukri, LinkedIn and Indeed block apps (Naukri stalls until timeout), so they're rejected instantly with a "Paste Text" hint. Text pasted after a link is ignored. Pages without requirements (e.g. a closed job that redirects to "current openings") are rejected.
 
 **Interview question:** Q: How did you improve the tailoring quality? A: I ran it on real jobs, read every flagged bullet against my CV, and sorted the failures into writer inflation vs checker mistakes. I changed one prompt at a time and re-ran: 0/5 → 1/6 → 3 honest bullets for a poor-fit job. The remaining checker false positive ("client POCs") is a known limitation I'm measuring with a human-labelled set.
+
+---
+
+## Step B5: Agent with a human approval gate (19 Dec)
+
+**What I built:**
+- `backend/agent/`: my own tool-calling loop on Groq's OpenAI-compatible function calling. No LangChain.
+  - `loop.py`: ask the model for the next tool → run it → send the result back → repeat. Hard limits: **max 8 steps**, **stop on the first error**, **stop after scoring if the JD match is below `MIN_MATCH` (50%)**, stop once a draft is saved. Every step is logged with tool, arguments and latency, and the whole trace is returned.
+  - `tools.py`: four tools: `fetch_job(url)` (B3 ingest), `analyze_match(resume_id, job_id)` (the ATS scorer + fine-tuned matcher), `tailor_application(resume_id, job_id)` (B4 RAG + claim check), `save_draft(resume_id, job_id)`.
+- `applications` table in Supabase (`migrations/002_applications.sql`) with `status` = `pending_approval` / `approved` / `rejected`, plus RLS.
+- Endpoints: `POST /api/v1/agent/run`, `GET /api/v1/applications`, `PATCH /api/v1/applications/{id}` (approve or reject).
+- Streamlit: **🤖 Agent** page with the step trace, and **📋 Applications** page with Approve / Reject buttons.
+- 13 new tests (85 total) using a **scripted fake LLM**: happy path, low match stops, tool error stops, order enforced, invented ids rejected, step cap, parallel calls, the approval gate.
+
+**Why these choices:**
+- **The model only chooses; code enforces.** The LLM picks the next tool, but ids must be ones this run created, the order (score → tailor → save) is checked in code, and the low-match stop happens in code. A confused or prompt-injected model can't skip steps.
+- **Human approval gate:** the agent can only create `pending_approval` drafts. Approving is a separate endpoint that only the owner can call, and only once (the PATCH filters on user_id AND status in one query).
+- **Only ✅ bullets reach a draft.** Flagged bullets from the claim checker are dropped before saving.
+- **Small controller model** (`gpt-oss-20b`): picking a tool is easy, and it keeps the 120b model's per-minute token budget for parsing and writing.
+- **Tool results are short summaries**, not full job texts, so the agent's context stays small and job text can't steer the controller much.
+- **No framework:** the loop is ~80 lines. I can explain and test every line, and there's no hidden retry or memory behaviour.
+
+**Calibrating MIN_MATCH (20 Dec):** 50 was a guess. Real runs with my Data Scientist CV:
+
+| Job | Match | Right call? |
+|---|---|---|
+| Glean AI Data Analyst (labelling, QA) | 17.5% | stop: not my field |
+| Glean Software Engineer, ML (6+ yrs, Go/Java/C++) | 27.1% | stop: too senior, wrong stack |
+| Sigmoid Associate Lead Data Scientist (Python, SQL, Spark, cloud) | 34.0% | should go ahead |
+
+The matcher's percentages run low (it blends semantic similarity with exact keyword hits), so even a fitting job lands in the 30s. I set MIN_MATCH to **30**: it separates the real fit from the two poor fits. A threshold should come from data, not a round number; with more labelled runs I'd pick it from a precision/recall curve.
+
+**You do:** run `002_applications.sql` in Supabase, then: one job link → step trace → draft appears as `pending_approval` → approve it. Draw the agent loop on paper.
+
+**Interview questions:**
+1. Q: Why write your own agent loop instead of LangChain? A: It's four tools and a fixed goal. My loop is ~80 lines, fully tested with a scripted fake LLM, and every safety rule is explicit code. A framework would add abstraction I'd have to debug through.
+2. Q: How do you keep an agent safe? A: Step cap, stop on error, guardrails in code instead of in the prompt (valid ids, tool order, a match threshold), only verified content saved, and a human approval gate: the agent can draft but never approve or send.
+3. Q: How do you test an agent that depends on an LLM? A: The loop takes a step function. In tests it's a scripted fake that returns a fixed sequence of tool calls, so every path (success, low match, error, step limit) is deterministic and runs offline.
+
+**My notes:**

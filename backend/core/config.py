@@ -82,6 +82,13 @@ LLM_MAX_TOKENS   = 4096
 # budget, so splitting the calls keeps one tailoring run (4 LLM calls) under the limit.
 GROQ_MODEL_CHECKER = os.getenv("GROQ_MODEL_CHECKER") or "openai/gpt-oss-20b"
 
+# ── Agent (Step B5) ──
+# The agent's controller only picks tools, so a small model is enough; it also keeps the 120b model's
+# per-minute token budget free for parsing and writing.
+GROQ_MODEL_AGENT = os.getenv("GROQ_MODEL_AGENT") or "openai/gpt-oss-20b"
+AGENT_MAX_STEPS  = 8
+MIN_MATCH        = float(os.getenv("MIN_MATCH") or 30)   # stop after scoring if JD match % is below this (calibrated, see LEARNING_LOG B5)
+
 # ── Tailoring / RAG (Step B4) ──
 TAILOR_TOP_K          = 3      # chunks retrieved per target skill
 TAILOR_MAX_TARGETS    = 8      # JD skills we tailor towards per run

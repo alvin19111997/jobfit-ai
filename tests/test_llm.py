@@ -56,3 +56,33 @@ def test_parse_json_text_handles_fences_and_rejects_lists():
     assert parse_json_text('```json\n{"a": 1}\n```') == {"a": 1}
     assert parse_json_text("[1, 2]") is None
     assert parse_json_text("not json") is None
+
+
+def test_chat_with_tools_parses_tool_calls():
+    from types import SimpleNamespace as NS
+
+    from backend.services import llm
+
+    fn = NS(name="fetch_job", arguments='{"url": "https://x.com/j/1"}')
+    bad = NS(name="save_draft", arguments="{not json")
+    msg = NS(content=None, tool_calls=[NS(id="a", function=fn), NS(id="b", function=bad)])
+    seen = {}
+
+    class Client:
+        def __init__(self):
+            self.chat = self.completions = self
+
+        def create(self, **kw):
+            seen.update(kw)
+            return NS(choices=[NS(message=msg)])
+
+    old = llm._client
+    llm.set_client(Client())
+    try:
+        out = llm.chat_with_tools([{"role": "user", "content": "hi"}], [{"type": "function"}], model="openai/gpt-oss-20b")
+    finally:
+        llm._client = old
+    assert out["tool_calls"][0] == {"id": "a", "name": "fetch_job", "arguments": {"url": "https://x.com/j/1"}}
+    assert out["tool_calls"][1]["arguments"] == {"_raw": "{not json"}
+    assert out["raw"]["tool_calls"][0]["function"]["name"] == "fetch_job"
+    assert seen["tool_choice"] == "auto" and seen["extra_body"] == {"reasoning_effort": "low"}

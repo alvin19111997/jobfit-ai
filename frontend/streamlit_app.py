@@ -78,6 +78,14 @@ with st.sidebar:
         st.session_state.current_view = 'tailor'
         st.rerun()
 
+    if st.button("🤖 Agent", use_container_width=True):
+        st.session_state.current_view = 'agent'
+        st.rerun()
+
+    if st.button("📋 Applications", use_container_width=True):
+        st.session_state.current_view = 'applications'
+        st.rerun()
+
     if st.button("📊 History", use_container_width=True):
         st.session_state.current_view = 'history'
         st.rerun()
@@ -173,6 +181,14 @@ elif st.session_state.current_view == 'scorer':
 elif st.session_state.current_view == 'tailor':
     from frontend.views import tailor
     tailor.render()
+
+elif st.session_state.current_view == 'agent':
+    from frontend.views import agent
+    agent.render()
+
+elif st.session_state.current_view == 'applications':
+    from frontend.views import applications
+    applications.render()
 
 elif st.session_state.current_view == 'history':
     # Import and render history page

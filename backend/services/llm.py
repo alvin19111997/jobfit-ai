@@ -126,3 +126,36 @@ def _validate(raw: str, schema: type[T]) -> T | str:
         return schema.model_validate(data)
     except ValidationError as exc:
         return f"schema mismatch: {exc.errors()[:3]}"
+
+
+def chat_with_tools(messages: list[dict], tools: list[dict], *, model: Optional[str] = None,
+                    max_tokens: int = 1024) -> dict:
+    """One step of a tool-calling conversation (Step B5).
+
+    Returns {"content": str, "tool_calls": [{"id", "name", "arguments": dict}], "raw": assistant message
+    as a dict that can be appended to `messages`}. Arguments that aren't valid JSON become {"_raw": ...}
+    so the agent loop can report the error instead of crashing.
+    """
+    model = model or GROQ_MODEL
+    kwargs: dict[str, Any] = {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
+                              "temperature": 0.0, "max_tokens": max_tokens}
+    if model.startswith("openai/gpt-oss"):
+        kwargs["extra_body"] = {"reasoning_effort": "low"}
+    try:
+        response = get_client().chat.completions.create(**kwargs)
+    except Exception as exc:
+        raise LLMError(f"Groq request failed: {exc}") from exc
+    msg = response.choices[0].message
+    calls = []
+    for tc in getattr(msg, "tool_calls", None) or []:
+        try:
+            args = json.loads(tc.function.arguments or "{}")
+        except json.JSONDecodeError:
+            args = {"_raw": tc.function.arguments}
+        calls.append({"id": tc.id, "name": tc.function.name, "arguments": args if isinstance(args, dict) else {}})
+    raw = {"role": "assistant", "content": msg.content or ""}
+    if calls:
+        raw["tool_calls"] = [{"id": c["id"], "type": "function",
+                              "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}}
+                             for c in calls]
+    return {"content": msg.content or "", "tool_calls": calls, "raw": raw}

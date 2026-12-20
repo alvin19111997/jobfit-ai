@@ -27,3 +27,10 @@ def test_history_requires_login():
 
 def test_jobs_requires_login():
     assert _client().post("/api/v1/jobs", json={"text": "x"}).status_code == 401
+
+
+def test_agent_and_applications_require_login():
+    c = _client()
+    assert c.post("/api/v1/agent/run").status_code == 401
+    assert c.get("/api/v1/applications").status_code == 401
+    assert c.patch("/api/v1/applications/abc", json={"status": "approved"}).status_code == 401

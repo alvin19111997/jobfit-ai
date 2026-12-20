@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from backend.api.auth import get_current_user
 from backend.models.schemas import (
     AnalysisResponse,
+    ApplicationDecision,
     ComponentScores,
     JDComparison,
     JobIngestRequest,
@@ -189,6 +190,66 @@ async def tailor_resume(
         raise HTTPException(status_code=502, detail=f'The AI step failed: {exc}') from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+_AGENT_RUNNING: set[str] = set()   # user ids with an agent run in progress (one process)
+
+
+@router.post('/agent/run')
+async def agent_run(
+    request: Request,
+    resume: UploadFile = File(..., description='Resume file — PDF or DOCX, max 5 MB'),
+    job_url: str = Form(..., description='Job posting link'),
+    user_id: str = Depends(get_current_user),
+):
+    """Step B5: the agent fetches, scores, tailors and saves a draft. It never approves anything."""
+    from backend.agent.loop import build_toolbox, llm_step_fn, run_agent
+    from backend.agent.tools import AgentState
+    from backend.database.applications import get_application_store
+    from backend.services.resume_parser import parse_resume_file
+    from backend.services.tailoring import make_resume_id
+
+    if not job_url.strip():
+        raise HTTPException(status_code=422, detail='Send a job link.')
+    try:
+        resume_text, _ = parse_resume_file(await resume.read(), resume.filename or 'resume')
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f'Could not read or parse the resume: {exc}') from exc
+
+    state = AgentState(user_id=user_id, resume_id=make_resume_id(user_id, resume_text), resume_text=resume_text)
+    toolbox = build_toolbox(state, nlp=request.app.state.nlp, embedder=request.app.state.embedder,
+                            matcher=getattr(request.app.state, 'matcher', request.app.state.embedder),
+                            store=get_application_store())
+    # One run per user at a time: a double click used to start two identical runs (seen live), doubling Groq use.
+    if user_id in _AGENT_RUNNING:
+        raise HTTPException(status_code=409, detail='An agent run is already in progress. Wait for it to finish.')
+    _AGENT_RUNNING.add(user_id)
+    try:
+        logger.info(f'Agent run requested: job_url={job_url.strip()}')
+        return await run_in_threadpool(run_agent, state, toolbox, llm_step_fn(), job_url.strip())
+    finally:
+        _AGENT_RUNNING.discard(user_id)
+
+
+@router.get('/applications')
+async def list_applications(user_id: str = Depends(get_current_user)):
+    from backend.database.applications import get_application_store
+    try:
+        return await run_in_threadpool(get_application_store().list, user_id)
+    except Exception as exc:
+        logger.error(f'Listing applications failed: {exc}')
+        raise HTTPException(status_code=503, detail='Could not load applications. Was migration 002 run?') from exc
+
+
+@router.patch('/applications/{app_id}')
+async def decide_application(app_id: str, body: ApplicationDecision, user_id: str = Depends(get_current_user)):
+    """The human approval gate: only the owner can approve or reject, and only while it is pending."""
+    from backend.database.applications import get_application_store
+    row = await run_in_threadpool(get_application_store().decide, user_id, app_id, body.status)
+    if row is None:
+        raise HTTPException(status_code=404, detail='No pending application with that id.')
+    logger.info(f'Application {app_id} {body.status} by user')
+    return row
 
 
 @router.get('/health')

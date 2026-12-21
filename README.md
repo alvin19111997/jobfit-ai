@@ -79,6 +79,8 @@ Keyword overlap (aliases, qualifiers, fuzzy matching) blended with semantic simi
 ### 3. Grounded tailoring (RAG)
 Resume → section chunks → embeddings in pgvector → for each missing must-have skill, retrieve the top 3 chunks → the LLM writes bullets that must cite chunk IDs → rules and a checker model verify each bullet against its sources.
 
+The checker can be Groq (default) or, with `CLAIM_CHECKER=local`, my own fine-tuned **Qwen3-1.7B + LoRA** classifier from [bullet-checker](https://github.com/alvin19111997/bullet-checker) (91.7% accuracy, 95.3% precision of "backed" on a hand-written hard test set; free to run, no API calls). If the model files are missing, JobFit falls back to Groq.
+
 ### 4. Agent with a human approval gate
 A custom tool-calling loop (~100 lines, no framework). The model only **chooses** the next tool; **code enforces** everything that matters:
 - ids must come from this run, and the order (score → tailor → save) is checked;
@@ -166,6 +168,7 @@ The fine-tuned model (~440 MB) is not in git. Train it with the notebook, or run
 - The dataset is small (277 clean pairs) and synthetic; the 88% has wide error bars (n = 42).
 - Faithfulness was labelled by one person on 19 bullets from one CV.
 - Some job sites block scraping; pasted text is the fallback.
+- The local checker was trained on whole resumes; in JobFit it sees only the cited chunks. Its accuracy on JobFit's own bullets hasn't been measured yet.
 - Next: hybrid BM25 + vector retrieval, a cross-encoder reranker, and more real labelled pairs.
 
 ## Credits

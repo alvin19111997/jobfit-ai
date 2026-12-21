@@ -1,0 +1,4 @@
+# Optional: only needed for CLAIM_CHECKER=local (the fine-tuned claim checker from the bullet-checker project).
+# torch and transformers already come with sentence-transformers.
+peft>=0.13
+transformers>=4.51

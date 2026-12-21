@@ -7,8 +7,8 @@ Pipeline
 4. retrieve: top-k chunks per target by cosine similarity.
 5. draft: ONE LLM call writes 4-6 bullets (each citing chunk ids) + a 150-200 word cover letter,
    using ONLY the retrieved chunks as evidence.
-6. check_claims: a SECOND LLM call (smaller model) judges each bullet against the text of the chunks
-   it cites. Rule-based checks run first: no citations, or citing a chunk that wasn't retrieved,
+6. check_claims: a SECOND LLM call (smaller model), or with CLAIM_CHECKER=local the fine-tuned Qwen3 + LoRA
+   classifier from Project 3, judges each bullet against the text of the chunks it cites. Rule-based checks run first: no citations, or citing a chunk that wasn't retrieved,
    is unsupported without asking the model.
 """
 
@@ -21,8 +21,10 @@ from typing import Any, List, Optional
 
 from pydantic import BaseModel, field_validator
 
+from backend.core import config
 from backend.core.config import GROQ_MODEL_CHECKER, TAILOR_MAX_TARGETS, TAILOR_TOP_K
 from backend.database.vector_store import ChunkStore, InMemoryChunkStore, get_chunk_store
+from backend.services import local_checker
 from backend.services.ats_scorer import _mentions
 from backend.services.llm import generate_json
 
@@ -196,6 +198,17 @@ def _skills_only_listed(text: str, cited: list[str], chunks_by_id: dict[str, dic
     return [s for s in skill_list if len(s) > 1 and _mentions(s, text) and not _mentions(s, work_text)]
 
 
+def _check_locally(results: list[dict], to_ask: list[int]) -> None:
+    """Project 3's fine-tuned checker: one P(backed) per bullet, judged against its cited chunks only."""
+    items = [("\n".join(c["content"] for c in results[i]["citations"]), results[i]["text"]) for i in to_ask]
+    for i, p in zip(to_ask, local_checker.prob_backed(items), strict=True):
+        ok = p >= config.LOCAL_CHECKER_THRESHOLD
+        results[i].update(supported=ok, checked_by="local", confidence=round(p, 3),
+                          reason=f"Fine-tuned checker: {p:.0%} likely backed by the cited evidence."
+                          if ok else f"Fine-tuned checker: only {p:.0%} likely backed; some claim isn't in the "
+                                     "cited evidence.")
+
+
 def check_claims(bullets: list[dict], chunks_by_id: dict[str, dict], skill_list: Optional[list[str]] = None) -> list[dict]:
     """Adds supported / reason / citations to every bullet. Rule checks first, then the LLM."""
     to_ask, results = [], []
@@ -218,6 +231,12 @@ def check_claims(bullets: list[dict], chunks_by_id: dict[str, dict], skill_list:
             to_ask.append(i)
         results.append(res)
 
+    if to_ask and config.CLAIM_CHECKER == "local":
+        try:
+            _check_locally(results, to_ask)
+            to_ask = []
+        except local_checker.LocalCheckerUnavailable as exc:
+            logger.warning("Local claim checker unavailable (%s); falling back to Groq.", exc)
     if to_ask:
         # Number the bullets 0..n-1 in the prompt and map back. Sending the original positions (e.g. [2], [3]
         # after rule-flagged ones were removed) made the checker answer as [0], [1] and the verdicts got lost.

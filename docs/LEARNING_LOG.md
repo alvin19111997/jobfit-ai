@@ -337,3 +337,24 @@ The matcher's percentages run low (it blends semantic similarity with exact keyw
 3. Q: What does your CI check? A: Lint, 88 tests, both Docker builds, and a smoke test that the backend container starts and answers its health check.
 
 **My notes:**
+
+---
+
+## Project 3 → JobFit: the fine-tuned claim checker behind a switch (bullet-checker P5)
+
+**What we built:** `backend/services/local_checker.py` loads Qwen3-1.7B + the LoRA adapter trained in the bullet-checker repo and returns P(backed) for each (evidence, bullet) pair. `check_claims` uses it when `CLAIM_CHECKER=local`; Groq stays the default. 6 new tests (94 total).
+
+**How it fits in:** the rule checks still run first (no citation, unknown chunk, skills-list-only). Only bullets that pass them go to the checker, exactly as before. The local checker judges each bullet against the text of its cited chunks and marks it supported if P(backed) ≥ `LOCAL_CHECKER_THRESHOLD` (0.5 by default; raise it for fewer false "backed"). The bullet gets `checked_by="local"` and a `confidence`.
+
+**Design choices:**
+- **Lazy loading** behind a lock: the app starts as fast as before, and torch/peft are only imported if the local checker is actually used.
+- **Graceful fallback:** if the adapter folder or `peft` is missing, it logs a warning and uses Groq, so switching it on can't break tailoring.
+- **Same input format as training** (`to_text`), tested, because a different prompt layout would quietly hurt accuracy.
+- **Merged adapter** (`merge_and_unload`): LoRA weights are folded into the base model once, so inference costs the same as the plain model.
+
+**Honest limitation:** the checker was trained with the *whole resume* as evidence; in JobFit it sees only the *cited chunks*. That's a distribution shift, and its accuracy on JobFit's own bullets hasn't been measured yet. The next step is to re-label the 19 B4 bullets with their chunk evidence and compare Groq vs local on them.
+
+**Interview questions:**
+1. Q: How did you put the fine-tuned model into the product safely? A: Behind a config switch with Groq as the default, rule checks still first, lazy loading, and an automatic fallback to Groq if the model can't load. Tests cover both paths with a fake model.
+2. Q: What's the trade-off vs Groq? A: Local is free, private (the resume never leaves the machine) and has no rate limit (Groq's free tier stopped my evaluation at 100 requests a day), but it's slower on CPU (~3 s per bullet for 1.7B) and needs ~7 GB RAM.
+3. Q: What would you check before switching the default? A: Accuracy on JobFit's real bullets with chunk-only evidence, since that's different from the training setup.

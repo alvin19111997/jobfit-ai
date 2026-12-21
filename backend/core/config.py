@@ -82,6 +82,16 @@ LLM_MAX_TOKENS   = 4096
 # budget, so splitting the calls keeps one tailoring run (4 LLM calls) under the limit.
 GROQ_MODEL_CHECKER = os.getenv("GROQ_MODEL_CHECKER") or "openai/gpt-oss-20b"
 
+# ── Local fine-tuned claim checker (Project 3: bullet-checker) ──
+# CLAIM_CHECKER=groq (default) uses GROQ_MODEL_CHECKER; =local uses Qwen3 + a LoRA adapter on this machine.
+CLAIM_CHECKER          = (os.getenv("CLAIM_CHECKER") or "groq").strip().lower()
+LOCAL_CHECKER_BASE     = os.getenv("LOCAL_CHECKER_BASE") or "Qwen/Qwen3-1.7B"
+_local_adapter         = os.getenv("LOCAL_CHECKER_ADAPTER") or "models/bullet-checker-qwen3-1.7b"
+LOCAL_CHECKER_ADAPTER  = str(PROJECT_ROOT / _local_adapter) if not os.path.isabs(_local_adapter) else _local_adapter
+LOCAL_CHECKER_MAX_LEN  = 640
+# Bullets need P(backed) above this to count as supported. 0.5 = as evaluated; raise it for even fewer false "backed".
+LOCAL_CHECKER_THRESHOLD = float(os.getenv("LOCAL_CHECKER_THRESHOLD") or 0.5)
+
 # ── Agent (Step B5) ──
 # The agent's controller only picks tools, so a small model is enough; it also keeps the 120b model's
 # per-minute token budget free for parsing and writing.

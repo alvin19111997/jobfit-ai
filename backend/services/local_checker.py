@@ -27,9 +27,17 @@ class LocalCheckerUnavailable(RuntimeError):
     pass
 
 
+_DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2212": "-", "\u00a0": " "})
+
+
+def normalize(text: str) -> str:
+    """The writer LLM often emits non-breaking hyphens (U+2011) that the checker never saw in training."""
+    return text.translate(_DASHES)
+
+
 def to_text(evidence: str, bullet: str) -> str:
     """Exactly the input format used in training (bullet-checker notebooks/train_lora.ipynb)."""
-    return f"Resume evidence:\n{evidence}\n\nBullet to check:\n{bullet}"
+    return f"Resume evidence:\n{normalize(evidence)}\n\nBullet to check:\n{normalize(bullet)}"
 
 
 def _load() -> tuple[Any, Any]:

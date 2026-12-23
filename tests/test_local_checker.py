@@ -77,3 +77,9 @@ def test_missing_adapter_raises_unavailable(monkeypatch, tmp_path):
 
 def test_input_format_matches_training():
     assert local_checker.to_text("E", "B") == "Resume evidence:\nE\n\nBullet to check:\nB"
+
+
+def test_unicode_hyphens_are_normalized():
+    assert local_checker.to_text("resume\u2013job", "Fine\u2011tuned\u00a0model") == (
+        "Resume evidence:\nresume-job\n\nBullet to check:\nFine-tuned model"
+    )

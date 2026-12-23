@@ -358,3 +358,11 @@ The matcher's percentages run low (it blends semantic similarity with exact keyw
 1. Q: How did you put the fine-tuned model into the product safely? A: Behind a config switch with Groq as the default, rule checks still first, lazy loading, and an automatic fallback to Groq if the model can't load. Tests cover both paths with a fake model.
 2. Q: What's the trade-off vs Groq? A: Local is free, private (the resume never leaves the machine) and has no rate limit (Groq's free tier stopped my evaluation at 100 requests a day), but it's slower on CPU (~3 s per bullet for 1.7B) and needs ~7 GB RAM.
 3. Q: What would you check before switching the default? A: Accuracy on JobFit's real bullets with chunk-only evidence, since that's different from the training setup.
+
+### First real run of the local checker (23 Dec)
+
+Tailor on a Junior AI Engineer job with `CLAIM_CHECKER=local`: 5 bullets, 2 backed (91%), 3 flagged.
+- Correct flags: "Implemented the RAG service with FastAPI..." (FastAPI is only in the Technologies list) and "Designed prompt-engineering strategies..." (not in the evidence).
+- One false flag: "Fine-tuned a sentence-transformer on 277 resume-job pairs, raising fit-label accuracy from 50% to 88%, demonstrating expertise with embeddings." The facts are all in the evidence; the checker gave it 0%. Two likely causes: the added opinion "demonstrating expertise" (the checker is strict, as its 87% recall showed), and **non-breaking hyphens** (U+2011) the writer LLM put in "Fine‑tuned", "sentence‑transformer", "resume‑job", which the checker never saw in training.
+- Fix: normalize unicode hyphens and non-breaking spaces before checking (`local_checker.normalize`), with a test.
+- Lesson: a model can be confidently wrong (0%) on inputs that look the same to a human. Normalize text at the boundary between two models.
